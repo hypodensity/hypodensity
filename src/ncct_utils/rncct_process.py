@@ -26,13 +26,13 @@ from ncct_utils.rNCCTfunctions import (
     calc_ratio,
     csf_seg,
     depression_map2rgb,
-    import_input,
-    standardize_input,
     flipped2self,
-    threshold_lesions,
+    import_input,
     refine_csf_mask,
     smooth,
+    standardize_input,
     template_reg,
+    threshold_lesions,
     volume_average_downsample,
 )
 
@@ -117,11 +117,9 @@ def process(config: rNCCTConfig) -> None:
             ncct_imported, outputfolder=sd["downsample"], cachemode=config.caching
         )
 
-
-    ncct_lps, ncct_lps_centered, elapsed_times["standard_orientation"] = (
-        standardize_input(ncct_imported, sd["standard_orientation"], config.caching)
+    _, ncct_lps_centered, elapsed_times["standard_orientation"] = standardize_input(
+        ncct_imported, sd["standard_orientation"], config.caching
     )
-
 
     # Template reg for masking
     t2n_xfm, n2t_xfm, elapsed_times["template_reg"] = template_reg(
