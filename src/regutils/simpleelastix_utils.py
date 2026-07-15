@@ -250,6 +250,7 @@ def xform_point_set(
     transformiximagefilter = itk.TransformixFilter.New(moving_itk)
 
     transformiximagefilter.SetOutputDirectory(tdir)
+    transformiximagefilter.LogToConsoleOn()
     transformiximagefilter.SetTransformParameterObject(xform)
     transformiximagefilter.SetFixedPointSetFileName(f"{tdir}/coords.pts")
 
@@ -261,20 +262,6 @@ def xform_point_set(
     new_coords = [np.fromstring(k, sep=" ") for k in m]
     shutil.rmtree(tdir)
     return new_coords
-
-
-# def get_edges(sutlimg, iterations=3):
-#     uint8mask = reorder_yxz(sutlimg.arr)
-
-#     erodedarr = uint8mask * 0
-#     for islice in range(uint8mask.shape[2]):
-#         erodedarr[:, :, islice] = scipy.ndimage.morphology.binary_erosion(
-#             uint8mask[:, :, islice], iterations=iterations
-#         )
-
-#     edges = (uint8mask - erodedarr).astype(np.uint8).copy()
-
-#     return ReadImage(arr2img(reorder_zxy(edges), sutlimg.img))
 
 
 def reorder_yxz(matin):
@@ -589,26 +576,26 @@ def itk_resample(
         xfm_use.AddParameterMap(xfm.GetParameterMap(i))
 
     nmaps = xfm_use.GetNumberOfParameterMaps()
+
     if iporder_str is not None:
-        xfm_use.GetParameterMap(nmaps - 1)["FinalBSplineInterpolationOrder"] = [
+        last_map = xfm_use.GetParameterMap(nmaps - 1)
+        last_map["FinalBSplineInterpolationOrder"] = [
             iporder_str
         ]
+        xfm_use.SetParameterMap(nmaps - 1, last_map)
     if like is not None:
-        xfm_use.GetParameterMap(nmaps - 1)["Size"] = [str(s) for s in like.GetSize()]
-        xfm_use.GetParameterMap(nmaps - 1)["Spacing"] = [
-            str(s) for s in like.GetSpacing()
-        ]
-        xfm_use.GetParameterMap(nmaps - 1)["Origin"] = [
-            str(s) for s in like.GetOrigin()
-        ]
+        last_map = xfm_use.GetParameterMap(nmaps - 1)
+        last_map["Size"] = [str(s) for s in like.GetLargestPossibleRegion().GetSize()]
+        last_map["Spacing"] = [str(s) for s in like.GetSpacing()]
+        last_map["Origin"] = [str(s) for s in like.GetOrigin()]
 
         # direction needs to be column majpr in sitk so
         tp = np.reshape(np.array(like.GetDirection()), [3, 3], order="F")
-        xfm_use.GetParameterMap(nmaps - 1)["Direction"] = [str(s) for s in tp.flatten()]
-
+        last_map["Direction"] = [str(s) for s in tp.flatten()]
+        xfm_use.SetParameterMap(nmaps - 1, last_map)
     tformix = itk.TransformixFilter.New(moving)
     tformix.SetLogToConsole(setlogtoconsole)
-    tformix.SetTransformParameterObject(xfm)
+    tformix.SetTransformParameterObject(xfm_use)
 
     tformix.UpdateLargestPossibleRegion()
 

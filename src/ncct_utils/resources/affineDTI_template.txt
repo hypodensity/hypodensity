@@ -45,7 +45,7 @@
 // and need to be chosen careful for each application. See manual.
 (Optimizer "AdaptiveStochasticGradientDescent")
 (Transform "AffineDTITransform")
-//(Scales 0.1 0.1 0.1 1 1 1 0.01 0.01 0.01 1 1 1)
+(Scales -1 -1 -1 10000 10000 10000 -1 -1 -1 -1 -1 -1 )
 
 (Metric "NormalizedMutualInformation")
 //(Metric "AdvancedNormalizedCorrelation")
@@ -55,7 +55,7 @@
 // Scales the affine matrix elements compared to the translations, to make
 // sure they are in the same range. In general, it's best to  
 // use automatic scales estimation:
-(AutomaticScalesEstimation "true")
+(AutomaticScalesEstimation "false")
 
 // Automatically guess an initial translation by aligning the
 // geometric centers of the fixed and moving.
@@ -93,7 +93,7 @@
 // So, in 2D, with 4 resolutions, the following schedule is used:
 //(ImagePyramidSchedule 8 8  4 4  2 2  1 1 )
 // And in 3D:
-(ImagePyramidSchedule 8 8 8  4 4 4  2 2 2  1 1 1 )
+(ImagePyramidSchedule 12 12 12  6 6 6  2 2 2  1 1 1 )
 // You can specify any schedule, for example:
 //(ImagePyramidSchedule 4 4  4 3  2 1  1 1 )
 // Make sure that the number of elements equals the number
@@ -110,7 +110,7 @@
 // which usually works well. In case of unusual high-resolution images
 // (eg histology) it is necessary to increase this value a bit, to the size
 // of the "smallest visible structure" in the image:
-(MaximumStepLength 15.0 5.0 2.0 1.0)
+(MaximumStepLength 20.0 10.0 4.0 1.0)
 
 // **************** Image sampling **********************
 

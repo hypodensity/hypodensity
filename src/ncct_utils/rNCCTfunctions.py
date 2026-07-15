@@ -1435,6 +1435,7 @@ def brainmasker_candidate(
     a=-5,
     cs=0.3,
     ps=1.0,
+    iterations: int = 250,
 ) -> tuple[sitk.Image, float]:
     """
     :param origncct:
@@ -1482,6 +1483,7 @@ def brainmasker_candidate(
         propagation_scaling=ps,
         outputfolder=outputfolder,
         debug=debug,
+        iterations=iterations
     )
     bmask_sitk = sutl.itk2sitk(itkmask)
 
@@ -1561,6 +1563,7 @@ def level_set_brainmask(
     curvature_scaling=0.9,
     propagation_scaling=0.9,
     debug: bool = False,
+    iterations: int = 250
 ):
     float3dtype = itk.Image[itk.F, 3]
     uchar3dtype = itk.Image[itk.UC, 3]
@@ -1601,7 +1604,7 @@ def level_set_brainmask(
     sigma = 1
 
     maximum_rmse = 0.002
-    number_of_iterations = 250
+    number_of_iterations =iterations
 
     maskwriter = itk.ImageFileWriter[uchar3dtype].New()
 

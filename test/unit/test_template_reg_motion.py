@@ -1,4 +1,5 @@
 import json
+from tkinter import X
 
 
 import itk
@@ -18,15 +19,17 @@ from regutils.simpleelastix_utils import itk2sitk, itk_resample, sitk2itk, xform
 GODMODE = False
 VERIFICATION_FOLDER = Path(__file__).resolve().parents[1] / "data" / "verification"
 COORDINATE_VERIFICATION_POINT_PERMANENT = VERIFICATION_FOLDER / "template_space_registration_sweep_coordinate_pairs.json"
-#Z_ROTATIONS: list[int] = [0, -45, -30, -15, 15, 30, 45]
 Z_ROTATIONS: list[int] = [0, -45, -30, -15, 15, 30, 45]
 Y_ROTATIONS: list[int] = [0, -15, -10, 10,15]
-REFERENCE_INDEX = 0
+X_ROTATIONS: list[int] = [0, -15, -10, 10,15]
+
+
 
 motionscheme = [
-    (0, y_rot, z_rot, 0, 0, 0)
+    (x_rot, y_rot, z_rot, 0, 0, 0)
     for z_rot in Z_ROTATIONS
     for y_rot in Y_ROTATIONS
+    for x_rot in X_ROTATIONS
 ]
 
 # in GODMODE we will register the 
@@ -230,23 +233,36 @@ def test_template_space_registration_sweep(tmp_path: Path, symmetric_image: sitk
     print("Max distances:", max_distances)
 
 
-    # create a bar plot of the mean and max distances for each motion
-    import matplotlib.pyplot as plt
-    motions = list(mean_distances.keys())
-    mean_dist_values = list(mean_distances.values())
-    max_dist_values = list(max_distances.values())
 
-    x = np.arange(len(motions))
-    width = 0.35
-    fig, ax = plt.subplots()
-    ax.bar(x - width/2, mean_dist_values, width, label='Mean Distance in mm')
-    ax.bar(x + width/2, max_dist_values, width, label='Max Distance')
-    ax.set_xticks(x)
-    ax.set_xticklabels(motions, rotation=45, ha='right')
-    ax.set_ylabel('Distance')
-    ax.set_title('Mean and Max Distances for Each Motion')
-    ax.legend()
-    plt.tight_layout()
-    plt.show()
+    # decopose the mean and max distance dictionaries to x,y,z,value
+    mean_distances_decomposed = [(np.array([float(x) for x in motion.replace("rot_", "").replace("_trans","").split("_")[0:3]]), mean_distances[motion]) for motion in mean_distances]
+    max_distances_decomposed = [(np.array([float(x) for x in motion.replace("rot_", "").replace("_trans","").split("_")[0:3]]), max_distances[motion]) for motion in max_distances] 
+
+
+    # 3D scatter plot of mean distancens, size is proportional to the mean distance
+    import matplotlib.pyplot as plt
+    plt.figure(figsize=(10, 10))
+    ax = plt.axes(projection='3d')
+
+    for motion, mean_distance in mean_distances_decomposed:
+        ax.scatter(motion[0], motion[1], motion[2], s=mean_distance*100, c='b', alpha=0.5)
+        text = f"{mean_distance:.2f}"
+        ax.text(motion[0], motion[1], motion[2], text, color='black', fontsize=8, ha='center', va='center')
+    ax.set_xlabel('X Rotation (degrees)')
+    ax.set_ylabel('Y Rotation (degrees)')
+    ax.set_zlabel('Z Rotation (degrees)')
+    ax.set_title('Mean Distances of Template Registration Across Simulated Poses')  
+
+    # create animation with rotation of the 3D scatter plot
+    from matplotlib.animation import FuncAnimation
+    def update(frame):
+        ax.view_init(elev=30, azim=frame)
+        return ax,
+
+    ani = FuncAnimation(plt.gcf(), update, frames=np.arange(0, 360, 2), interval=100)
+    ani.save(tmp_path / "template_registration_sweep_distances.gif", writer='imagemagick', fps=10)
+
+
 
     plt.savefig(tmp_path / "template_registration_sweep_distances.png")
+    plt.close()
