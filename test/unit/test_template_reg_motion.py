@@ -1,4 +1,5 @@
 import json
+import shutil
 
 
 import itk
@@ -7,7 +8,7 @@ import numpy as np
 
 import SimpleITK as sitk
 from pathlib import Path
-
+import pytest
 
 from fixtures.sim_lesion import simcases
 from ncct_utils import ncct_paths
@@ -63,6 +64,7 @@ def mask2points(
     return physical_points, mask_array_brain.astype(np.uint8)
 
 
+@pytest.mark.slow
 def test_template_space_registration_sweep(
     tmp_path: Path, symmetric_image: sitk.Image
 ) -> None:
@@ -236,7 +238,7 @@ def test_template_space_registration_sweep(
             registration_parameters_url=ncct_paths.template_registration_parameters,
             cachemode=True,
         )
-
+        shutil.rmtree(current_tmp_reg_path)
         # Transform the non-pertubed reference points to simulated image space.
         # Invert sim transform to maps from orig to sim space. Then convert to itk transform for use with xform_point_set
         sim_transform_inverse = sim_transform.GetInverse()

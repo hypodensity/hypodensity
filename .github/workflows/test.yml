@@ -21,8 +21,15 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev
 
+      - name: Check disk space
+        run: df -h
+
       - name: Run tests
         run: uv run pytest test/ -v -m "not slow"
+
+
+      - name: Check disk space
+        run: df -h
 
       - name: Upload pipeline output
         if: always()
