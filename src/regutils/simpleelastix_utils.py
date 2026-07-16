@@ -579,9 +579,7 @@ def itk_resample(
 
     if iporder_str is not None:
         last_map = xfm_use.GetParameterMap(nmaps - 1)
-        last_map["FinalBSplineInterpolationOrder"] = [
-            iporder_str
-        ]
+        last_map["FinalBSplineInterpolationOrder"] = [iporder_str]
         xfm_use.SetParameterMap(nmaps - 1, last_map)
     if like is not None:
         last_map = xfm_use.GetParameterMap(nmaps - 1)

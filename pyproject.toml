@@ -53,6 +53,7 @@ where = ["src"]
 ignore_missing_imports = true
 disallow_untyped_defs = false
 warn_unused_ignores = true
+explicit_package_bases = true
 exclude = [
   "(^|/)\\.idea/",
   "(^|/)__pycache__/",

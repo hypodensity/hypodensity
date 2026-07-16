@@ -12,7 +12,9 @@ from ncct_utils.rncct_process import process
 
 
 @pytest.mark.slow
-def test_motion_perturbation_on_sim_lesions(tmp_path: Path, symmetric_image: sitk.Image) -> None:
+def test_motion_perturbation_on_sim_lesions(
+    tmp_path: Path, symmetric_image: sitk.Image
+) -> None:
     """
     Test the rNCCT pipeline on simulated lesions with varying poses.
 
@@ -33,11 +35,9 @@ def test_motion_perturbation_on_sim_lesions(tmp_path: Path, symmetric_image: sit
     # the reference index is the pertubation (often no pertubation) that is used as reference value for this test
 
     motionscheme = [
-        (0, y_rot, z_rot, 0, 0, 0) 
-        for z_rot in z_rotations 
-        for y_rot in y_rotations
+        (0, y_rot, z_rot, 0, 0, 0) for z_rot in z_rotations for y_rot in y_rotations
     ]
-    reference_index=0
+    reference_index = 0
     depression = 3
     radius = 10
 
@@ -54,12 +54,12 @@ def test_motion_perturbation_on_sim_lesions(tmp_path: Path, symmetric_image: sit
     )
 
     # Sanity check: ensure we have the expected number of simulations
-    #assert len(sim_imgs) == 35, f"Expected 35 simulations, got {len(sim_imgs)}"
+    # assert len(sim_imgs) == 35, f"Expected 35 simulations, got {len(sim_imgs)}"
 
     # --- RUN LOOP: Process each simulated case through the pipeline ---
     results = {}
-    
-    for sim_name, (sim_img, sim_mask, _) in sim_imgs.items():
+
+    for sim_name, (sim_img, _sim_mask, _) in sim_imgs.items():
         # Write simulated image to disk
         case_dir = tmp_path / sim_name
         case_dir.mkdir(parents=True, exist_ok=True)
@@ -85,7 +85,9 @@ def test_motion_perturbation_on_sim_lesions(tmp_path: Path, symmetric_image: sit
 
     # --- ANALYSIS SECTION: Bar plot + robustness assertion ---
     sim_names = list(results.keys())
-    thresholds = list(next(iter(results.values())).keys())  # e.g. ["1.00", "3.00", "5.00"]
+    thresholds = list(
+        next(iter(results.values())).keys()
+    )  # e.g. ["1.00", "3.00", "5.00"]
     n_cases = len(sim_names)
     n_cats = len(thresholds)
 
@@ -115,7 +117,9 @@ def test_motion_perturbation_on_sim_lesions(tmp_path: Path, symmetric_image: sit
         reference_val = vals[reference_index]
         min_v, max_v = min(vals), max(vals)
 
-        variation = abs(max_v - reference_val) / reference_val if reference_val > 0 else 0.0
+        variation = (
+            abs(max_v - reference_val) / reference_val if reference_val > 0 else 0.0
+        )
         if variation > 0.20:
             breakers.append(
                 f"Threshold {cat}: volume variation {variation:.1%} exceeds 20% "

@@ -12,9 +12,8 @@ if str(test_dir) not in sys.path:
 
 SYMMETRIC_IMAGE_PATH = test_dir / "data" / "SIM" / "C_resampled_symmetric.nii.gz"
 
+
 @pytest.fixture(scope="session")
 def symmetric_image() -> sitk.Image:
     """Return only the symmetric image for tests that don't need the mask."""
     return sitk.ReadImage(str(SYMMETRIC_IMAGE_PATH))
-
-
