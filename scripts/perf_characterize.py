@@ -134,19 +134,22 @@ def main() -> int:
         return 1
 
     print("[3/4] Running performance cases")
+    cmd = [
+        "uv",
+        "run",
+        "run_performance_cases",
+        "--test_case_folder",
+        str(test_case_folder),
+        "--output_folder_parent",
+        str(output_parent),
+        "--version",
+        bench_version,
+    ]
+    if args.case_regex:
+        cmd += ["--case_regex", args.case_regex]
+    print(f"Running command: {' '.join(cmd)}")
     run_cmd(
-        [
-            "uv",
-            "run",
-            "run_performance_cases",
-            "--test_case_folder",
-            str(test_case_folder),
-            "--output_folder_parent",
-            str(output_parent),
-            "--version",
-            bench_version,
-        ]
-        + (["--case_regex", args.case_regex] if args.case_regex else []),
+        cmd,
         cwd=repo_root,
     )
 
