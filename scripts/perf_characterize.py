@@ -6,6 +6,7 @@ import argparse
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -35,6 +36,15 @@ def parse_args() -> argparse.Namespace:
         "--case-regex",
         default=None,
         help="Optional regex filter for case IDs (or filenames) to run.",
+    )
+    parser.add_argument(
+        "--execution-env",
+        choices=["wheel", "source"],
+        default="wheel",
+        help=(
+            "Execution environment for performance run. 'wheel' builds and installs "
+            "the wheel in an isolated venv (default). 'source' runs from repo env."
+        ),
     )
     return parser.parse_args()
 
@@ -69,6 +79,13 @@ def ensure_clean_repo(repo_root: Path) -> None:
             "repository has uncommitted tracked changes. "
             "Commit or stash changes before running performance characterization."
         )
+
+
+def find_latest_wheel(dist_dir: Path) -> Path:
+    wheels = sorted(dist_dir.glob("hypodensity-*.whl"), key=lambda p: p.stat().st_mtime)
+    if not wheels:
+        raise RuntimeError(f"No wheel found in {dist_dir}. Expected hypodensity-*.whl")
+    return wheels[-1]
 
 
 def main() -> int:
@@ -109,17 +126,91 @@ def main() -> int:
     print("[1/4] Building package")
     run_cmd(["uv", "build"], cwd=repo_root)
 
-    print("[2/4] Determining benchmark version")
-    bench_version = run_cmd(
-        [
-            "uv",
-            "run",
-            "python",
-            "-c",
-            "from ncct_utils._version import __version__; print(__version__)",
-        ],
-        cwd=repo_root,
-    )
+    dist_dir = repo_root / "dist"
+
+    print("[2/4] Preparing execution environment")
+    if args.execution_env == "source":
+        bench_version = run_cmd(
+            [
+                "uv",
+                "run",
+                "python",
+                "-c",
+                "from ncct_utils._version import __version__; print(__version__)",
+            ],
+            cwd=repo_root,
+        )
+        run_prefix = ["uv", "run", "python", "-m"]
+    else:
+        wheel_path = find_latest_wheel(dist_dir)
+        with tempfile.TemporaryDirectory(prefix="hypodensity_perf_") as tmp_dir:
+            venv_path = Path(tmp_dir) / "venv"
+            venv_python = venv_path / "bin" / "python"
+
+            run_cmd(["uv", "venv", str(venv_path)], cwd=repo_root)
+            run_cmd(
+                ["uv", "pip", "install", "--python", str(venv_python), str(wheel_path)],
+                cwd=repo_root,
+            )
+            bench_version = run_cmd(
+                [
+                    str(venv_python),
+                    "-c",
+                    "import importlib.metadata as m; print(m.version('hypodensity'))",
+                ],
+                cwd=repo_root,
+            )
+
+            new_run_folder = output_parent / bench_version
+            if new_run_folder.exists():
+                print(
+                    f"Error: target run folder already exists: {new_run_folder}",
+                    file=sys.stderr,
+                )
+                print(
+                    "Remove it or provide a reference folder with a different parent/output namespace.",
+                    file=sys.stderr,
+                )
+                return 1
+
+            print("[3/4] Running performance cases")
+            cmd = [
+                str(venv_python),
+                "-m",
+                "scripts.run_performance_cases",
+                "--test_case_folder",
+                str(test_case_folder),
+                "--output_folder_parent",
+                str(output_parent),
+                "--version",
+                bench_version,
+            ]
+            if args.case_regex:
+                cmd += ["--case_regex", args.case_regex]
+            print(f"Running command: {' '.join(cmd)}")
+            run_cmd(cmd, cwd=repo_root)
+
+            print("[4/4] Summarizing against reference")
+            run_cmd(
+                [
+                    str(venv_python),
+                    "-m",
+                    "scripts.summarize_performance",
+                    "--output_folder",
+                    str(output_parent),
+                    "--folder_a",
+                    str(reference_folder),
+                    "--folder_b",
+                    str(new_run_folder),
+                ],
+                cwd=repo_root,
+            )
+
+            print("\nPerformance characterization complete.")
+            print(f"Reference: {reference_folder}")
+            print(f"Current:   {new_run_folder}")
+            print(f"Summary image written under: {output_parent}")
+            return 0
 
     new_run_folder = output_parent / bench_version
     if new_run_folder.exists():
@@ -135,9 +226,8 @@ def main() -> int:
 
     print("[3/4] Running performance cases")
     cmd = [
-        "uv",
-        "run",
-        "run_performance_cases",
+        *run_prefix,
+        "scripts.run_performance_cases",
         "--test_case_folder",
         str(test_case_folder),
         "--output_folder_parent",
@@ -156,10 +246,7 @@ def main() -> int:
     print("[4/4] Summarizing against reference")
     run_cmd(
         [
-            "uv",
-            "run",
-            "python",
-            "-m",
+            *run_prefix,
             "scripts.summarize_performance",
             "--output_folder",
             str(output_parent),
