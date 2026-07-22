@@ -50,6 +50,8 @@ def parse_args() -> argparse.Namespace:
 
 
 def run_cmd(cmd: list[str], cwd: Path | None = None) -> str:
+    command = " ".join(cmd)
+    print(f"Running command: {command}")
     result = subprocess.run(
         cmd,
         cwd=str(cwd) if cwd else None,
