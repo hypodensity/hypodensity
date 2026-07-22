@@ -233,15 +233,15 @@ def main() -> int:
     cmd = [
         *run_prefix,
         "scripts.run_performance_cases",
-        "--test_case_folder",
+        "--test-case-folder",
         str(test_case_folder),
-        "--output_folder_parent",
+        "--output-folder-parent",
         str(output_parent),
         "--version",
         bench_version,
     ]
     if args.case_regex:
-        cmd += ["--case_regex", args.case_regex]
+        cmd += ["--case-regex", args.case_regex]
     print(f"Running command: {' '.join(cmd)}")
     run_cmd(
         cmd,
@@ -253,11 +253,11 @@ def main() -> int:
         [
             *run_prefix,
             "scripts.summarize_performance",
-            "--output_folder",
+            "--output-folder",
             str(output_parent),
-            "--folder_a",
+            "--folder-a",
             str(reference_folder),
-            "--folder_b",
+            "--folder-b",
             str(new_run_folder),
         ],
         cwd=repo_root,
