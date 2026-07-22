@@ -77,22 +77,22 @@ Please use the dscussion tab in the github link
 Use the repository script below to run a reproducible performance characterization against a reference run.
 
 ```bash
-python scripts/perf_characterize.py <repo_root> <test_case_parent_folder> <reference_result_folder> [--case-regex REGEX]
+python scripts/perf_characterize.py --repo-root <repo_root> --test-case-parent-folder <test_case_parent_folder> --reference-result-folder <reference_result_folder> [--case-regex REGEX]
 ```
 
 Example:
 
 ```bash
 python scripts/perf_characterize.py \
-  /home/sorenc/CODE/hypodensity \
-  /mnt/NAS/DATABASES/SOURCE_DATA \
-  /mnt/NAS/DATABASES/RUNS/HYPODENSITY/0.1.dev19+g819909947.d20260716
+  --repo-root /home/sorenc/CODE/hypodensity \
+  --test-case-parent-folder /mnt/NAS/DATABASES/SOURCE_DATA \
+  --reference-result-folder /mnt/NAS/DATABASES/RUNS/HYPODENSITY/0.1.dev19+g819909947.d20260716
 
 # Run only cases matching the regex
 python scripts/perf_characterize.py \
-  /home/sorenc/CODE/hypodensity \
-  /mnt/NAS/DATABASES/SOURCE_DATA \
-  /mnt/NAS/DATABASES/RUNS/HYPODENSITY/0.1.dev19+g819909947.d20260716 \
+  --repo-root /home/sorenc/CODE/hypodensity \
+  --test-case-parent-folder /mnt/NAS/DATABASES/SOURCE_DATA \
+  --reference-result-folder /mnt/NAS/DATABASES/RUNS/HYPODENSITY/0.1.dev19+g819909947.d20260716 \
   --case-regex '^C(01|02|10)$'
 ```
 

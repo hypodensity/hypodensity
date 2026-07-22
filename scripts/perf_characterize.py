@@ -17,15 +17,18 @@ def parse_args() -> argparse.Namespace:
         )
     )
     parser.add_argument(
-        "repo_root",
+        "--repo-root",
+        required=True,
         help="Absolute or relative path to the repository root.",
     )
     parser.add_argument(
-        "test_case_parent_folder",
+        "--test-case-parent-folder",
+        required=True,
         help="Folder containing per-case inputs for run_performance_cases.",
     )
     parser.add_argument(
-        "reference_result_folder",
+        "--reference-result-folder",
+        required=True,
         help="Existing run folder to compare against, e.g. /runs/<old_version>.",
     )
     parser.add_argument(
