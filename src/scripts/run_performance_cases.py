@@ -7,15 +7,17 @@ from typing import Optional
 import datargs
 from datargs import parse
 
+from ncct_utils._version import __version__
+
 
 # run the testcases in the currently activated virtual environment
 @dataclass
 class Config:
     test_case_folder: str = datargs.arg(
-        default=None, help="Folder containing the test cases", metavar="path"
+        help="Folder containing the test cases", metavar="path"
     )
     output_folder_parent: str = datargs.arg(
-        default=None, help="Parent folder for the outputs", metavar="path"
+        help="Parent folder for the outputs", metavar="path"
     )
     version: Optional[str] = datargs.arg(
         default=None,
@@ -27,13 +29,12 @@ class Config:
 def run(config: Config) -> None:
     test_case_folder = Path(config.test_case_folder)
     output_folder_parent = Path(config.output_folder_parent)
-    version = config.version
-    if version is None:
-        version = subprocess.run(
-            ["run_rncct", "--version"], capture_output=True, text=True
-        ).stdout.strip()
+    version = config.version if config.version else __version__
+    # version = subprocess.run(
+    #     ["run_rncct", "--version"], capture_output=True, text=True
+    # ).stdout.strip()
     test_case_ids = os.listdir(test_case_folder)
-
+    print(f"Running rNCCT on {len(test_case_ids)} test cases in version {version}")
     # is this is source run or executable run, we can determine the venv path differently. For source run, we can get the venv path from the version of ncct package.
 
     for case_id in test_case_ids:
