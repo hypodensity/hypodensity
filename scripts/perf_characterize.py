@@ -145,7 +145,7 @@ def main() -> int:
         run_prefix = ["uv", "run", "python", "-m"]
     else:
         wheel_path = find_latest_wheel(dist_dir)
-        tmp_dir = tempfile.TemporaryDirectory(prefix="hypodensity_perf_")
+        tmp_dir = tempfile.mkdtemp()
 
         venv_path = Path(tmp_dir) / "venv"
         venv_python = venv_path / "bin" / "python"
@@ -214,7 +214,7 @@ def main() -> int:
         print(f"Current:   {new_run_folder}")
         print(f"Summary image written under: {output_parent}")
 
-        shutil.rmtree(tmp_dir.name)
+        shutil.rmtree(tmp_dir)
         return 0
 
     new_run_folder = output_parent / bench_version
