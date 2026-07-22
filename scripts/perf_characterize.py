@@ -55,7 +55,7 @@ def run_cmd(cmd: list[str], cwd: Path | None = None) -> str:
     result = subprocess.run(
         cmd,
         cwd=str(cwd) if cwd else None,
-        check=True,
+        check=False,
         text=True,
         capture_output=True,
     )
