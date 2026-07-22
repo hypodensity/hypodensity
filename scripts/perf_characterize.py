@@ -145,74 +145,77 @@ def main() -> int:
         run_prefix = ["uv", "run", "python", "-m"]
     else:
         wheel_path = find_latest_wheel(dist_dir)
-        with tempfile.TemporaryDirectory(prefix="hypodensity_perf_") as tmp_dir:
-            venv_path = Path(tmp_dir) / "venv"
-            venv_python = venv_path / "bin" / "python"
+        tmp_dir = tempfile.TemporaryDirectory(prefix="hypodensity_perf_")
 
-            run_cmd(["uv", "venv", str(venv_path)], cwd=repo_root)
-            run_cmd(
-                ["uv", "pip", "install", "--python", str(venv_python), str(wheel_path)],
-                cwd=repo_root,
+        venv_path = Path(tmp_dir) / "venv"
+        venv_python = venv_path / "bin" / "python"
+
+        run_cmd(["uv", "venv", str(venv_path)], cwd=repo_root)
+        run_cmd(
+            ["uv", "pip", "install", "--python", str(venv_python), str(wheel_path)],
+            cwd=repo_root,
+        )
+        bench_version = run_cmd(
+            [
+                str(venv_python),
+                "-c",
+                "import importlib.metadata as m; print(m.version('hypodensity'))",
+            ],
+            cwd=repo_root,
+        )
+
+        new_run_folder = output_parent / bench_version
+        if new_run_folder.exists():
+            print(
+                f"Error: target run folder already exists: {new_run_folder}",
+                file=sys.stderr,
             )
-            bench_version = run_cmd(
-                [
-                    str(venv_python),
-                    "-c",
-                    "import importlib.metadata as m; print(m.version('hypodensity'))",
-                ],
-                cwd=repo_root,
+            print(
+                "Remove it or provide a reference folder with a different parent/output namespace.",
+                file=sys.stderr,
             )
+            return 1
 
-            new_run_folder = output_parent / bench_version
-            if new_run_folder.exists():
-                print(
-                    f"Error: target run folder already exists: {new_run_folder}",
-                    file=sys.stderr,
-                )
-                print(
-                    "Remove it or provide a reference folder with a different parent/output namespace.",
-                    file=sys.stderr,
-                )
-                return 1
+        print("[3/4] Running performance cases")
+        cmd = [
+            str(venv_python),
+            "-m",
+            "scripts.run_performance_cases",
+            "--test_case_folder",
+            str(test_case_folder),
+            "--output_folder_parent",
+            str(output_parent),
+            "--version",
+            bench_version,
+        ]
+        if args.case_regex:
+            cmd += ["--case_regex", args.case_regex]
+        print(f"Running command: {' '.join(cmd)}")
+        run_cmd(cmd, cwd=repo_root)
 
-            print("[3/4] Running performance cases")
-            cmd = [
+        print("[4/4] Summarizing against reference")
+        run_cmd(
+            [
                 str(venv_python),
                 "-m",
-                "scripts.run_performance_cases",
-                "--test_case_folder",
-                str(test_case_folder),
-                "--output_folder_parent",
+                "scripts.summarize_performance",
+                "--output_folder",
                 str(output_parent),
-                "--version",
-                bench_version,
-            ]
-            if args.case_regex:
-                cmd += ["--case_regex", args.case_regex]
-            print(f"Running command: {' '.join(cmd)}")
-            run_cmd(cmd, cwd=repo_root)
+                "--folder_a",
+                str(reference_folder),
+                "--folder_b",
+                str(new_run_folder),
+            ],
+            cwd=repo_root,
+        )
 
-            print("[4/4] Summarizing against reference")
-            run_cmd(
-                [
-                    str(venv_python),
-                    "-m",
-                    "scripts.summarize_performance",
-                    "--output_folder",
-                    str(output_parent),
-                    "--folder_a",
-                    str(reference_folder),
-                    "--folder_b",
-                    str(new_run_folder),
-                ],
-                cwd=repo_root,
-            )
+        print("\nPerformance characterization complete.")
+        print(f"Reference: {reference_folder}")
+        print(f"Current:   {new_run_folder}")
+        print(f"Summary image written under: {output_parent}")
 
-            print("\nPerformance characterization complete.")
-            print(f"Reference: {reference_folder}")
-            print(f"Current:   {new_run_folder}")
-            print(f"Summary image written under: {output_parent}")
-            return 0
+        shutil.rmtree(tmp_dir.name)
+        return 0
 
     new_run_folder = output_parent / bench_version
     if new_run_folder.exists():
