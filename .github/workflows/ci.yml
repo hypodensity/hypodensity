@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 jobs:
   lint:
@@ -29,10 +28,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
-      - name: Install
-        run: uv sync
-      - name: Test
-        run: uv run pytest
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Check disk space
+        run: df -h
+
+      - name: Run tests
+        run: uv run pytest test/ -v -m "not slow" --basetemp=./OP
+
+      - name: Check disk space
+        run: df -h
+
+      - name: Upload pipeline output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-output
+          path: OP/
+          if-no-files-found: warn

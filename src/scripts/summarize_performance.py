@@ -13,13 +13,13 @@ from dataclasses import dataclass
 @dataclass
 class Config:
     output_folder: str = datargs.arg(
-        default=None, help="Parent folder for the outputs", metavar="path"
+        help="Parent folder for the outputs", metavar="path"
     )
     folder_a: str = datargs.arg(
-        default=None, help="Name of the first folder to compare", metavar="str"
+        help="Name of the first folder to compare", metavar="str"
     )
     folder_b: str = datargs.arg(
-        default=None, help="Name of the second folder to compare", metavar="str"
+        help="Name of the second folder to compare", metavar="str"
     )
 
 

@@ -42,7 +42,7 @@ def volume_average_downsample(
     """
     Downsample volume by volume averaging. Hardcoded with the following behavior
     spacing >=3: assertion error
-    spacing <3, integer factor getting closes to spacing of 5 we try integer factors of 2 to 10. We do not have anything less than 0.5mm
+    spacing <3, integer factor getting closes to spacing of 5 we try integer factors of 2 to 10.
     """
     start_time = datetime.datetime.now()
     target_name = outputfolder / "downsampled.nii.gz"
@@ -88,7 +88,9 @@ def volume_average_downsample(
             axis=0,
         )
 
-    # let the new origin be the midpoint of the bottom slab
+    # The new origin is the midpoint of the lowest averaging slab. So origins in input and output will NOT coincide when resampling is used,
+    # but anatomical correspondence will be preserved.
+
     first_slice_bottom_slab_pos = img.GetOrigin()
     last_slice_bottom_slab_pos = img[:, :, int(sampling_intervals[1] - 1) :].GetOrigin()
 
@@ -116,8 +118,10 @@ def verify_ncct_series_integrity(
             f"Expected a single dicom series, {len(dicomseriesobject)} found",
         )
     series = dicomseriesobject[0]
-    if series.isophasic is False:  # we dont accept repeated slices
+    if series.isophasic is False:  # we dont accept repeated or missing slices
         return (False, "Repeated slices for same SliceLocations are not accepted")
+    if series.equidistant is False:
+        return (False, "Non-equidistant slices are not accepted")
     return (True, "")
 
 
@@ -130,6 +134,8 @@ def tilt_correct(dicom_series: DicomSeries) -> list[pydicom.dataset.Dataset]:
     datasets_by_ipp = [
         dicom_series.datasets[indx][0] for indx in dicom_series.sortorder[:, 0]
     ]
+
+    # TODO: We modify pixels data here with assumptions of [X]PS orientation (typically LPS). This needs to be asserted here
 
     ipps = np.array([ds.ImagePositionPatient for ds in datasets_by_ipp])
 
@@ -162,8 +168,6 @@ def tilt_correct(dicom_series: DicomSeries) -> list[pydicom.dataset.Dataset]:
         return datasets_by_ipp
 
     displacements = np.sin(iop_ipp_tilt) * (ipps[:, 2] - reference_zpos)
-
-    # make sure the DICOM are LPS (TODO)
 
     pixel_spacing: tuple[float, float] = (
         float(datasets_by_ipp[0].PixelSpacing[0]),
@@ -1435,6 +1439,7 @@ def brainmasker_candidate(
     a=-5,
     cs=0.3,
     ps=1.0,
+    iterations: int = 250,
 ) -> tuple[sitk.Image, float]:
     """
     :param origncct:
@@ -1482,6 +1487,7 @@ def brainmasker_candidate(
         propagation_scaling=ps,
         outputfolder=outputfolder,
         debug=debug,
+        iterations=iterations,
     )
     bmask_sitk = sutl.itk2sitk(itkmask)
 
@@ -1561,6 +1567,7 @@ def level_set_brainmask(
     curvature_scaling=0.9,
     propagation_scaling=0.9,
     debug: bool = False,
+    iterations: int = 250,
 ):
     float3dtype = itk.Image[itk.F, 3]
     uchar3dtype = itk.Image[itk.UC, 3]
@@ -1601,7 +1608,7 @@ def level_set_brainmask(
     sigma = 1
 
     maximum_rmse = 0.002
-    number_of_iterations = 250
+    number_of_iterations = iterations
 
     maskwriter = itk.ImageFileWriter[uchar3dtype].New()
 

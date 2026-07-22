@@ -100,9 +100,6 @@ def process(config: rNCCTConfig) -> None:
         d.mkdir(exist_ok=True, parents=True)
     elapsed_times = {}
 
-    # Type guard: ensure input and output are set (already validated in run_config)
-    assert config.input is not None and config.output is not None
-
     output_path = config.output
 
     Path(output_path).mkdir(exist_ok=True, parents=True)
@@ -111,7 +108,9 @@ def process(config: rNCCTConfig) -> None:
         Path(config.input), output_path=sd["import"], caching=config.caching
     )
 
-    # check if we need to downsample
+    # check if we need to downsample. This downsampling is performned in the input coordinate system, because we will need
+    # to use the original coordinate system for the final output. The downsampling is done by averaging, to boost CNR.
+    # The downsampling is only performed if the input is thin (less than 3mm slice thickness) and the user has requested it (thin2thick=True).
     if config.thin2thick and ncct_imported.GetSpacing()[2] < 3.0:
         ncct_imported, elapsed_times["downsample"] = volume_average_downsample(
             ncct_imported, outputfolder=sd["downsample"], cachemode=config.caching

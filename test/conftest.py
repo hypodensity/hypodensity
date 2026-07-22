@@ -1,28 +1,19 @@
-import os
-import shutil
-import tempfile
+import sys
+from pathlib import Path
 
 import pytest
-from pathlib import Path
-import subprocess
-from ncct_utils.rncct_config import rNCCTConfig
-from ncct_utils.rncct_process import run_config
+import SimpleITK as sitk
 
-INPUT = str(Path(__file__).parent / "data" / "SIM/SIM.tar.zstd")
-OUTPUT = str(Path(__file__).parent.parent / "OP")
+
+# Add test/ to sys.path so fixtures.sim_lesion can be imported
+test_dir = Path(__file__).parent
+if str(test_dir) not in sys.path:
+    sys.path.insert(0, str(test_dir))
+
+SYMMETRIC_IMAGE_PATH = test_dir / "data" / "SIM" / "C_resampled_symmetric.nii.gz"
 
 
 @pytest.fixture(scope="session")
-def pipeline_output() -> Path:
-    tdir = tempfile.mkdtemp(prefix="ncct_pipeline_test_")
-    subprocess.run(["tar", "-I", "zstd", "-xf", INPUT, "-C", tdir], check=True)
-
-    cfg = rNCCTConfig(
-        input=os.path.join(tdir, "SIM"),
-        output=OUTPUT,
-        caching=True,
-        debug=True,
-    )
-    run_config(cfg)
-    shutil.rmtree(tdir)
-    return Path(OUTPUT)
+def symmetric_image() -> sitk.Image:
+    """Return only the symmetric image for tests that don't need the mask."""
+    return sitk.ReadImage(str(SYMMETRIC_IMAGE_PATH))
