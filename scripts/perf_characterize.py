@@ -57,10 +57,13 @@ def ensure_clean_repo(repo_root: Path) -> None:
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"repo_root is not a git repository: {repo_root}") from exc
 
-    status = run_cmd(["git", "status", "--porcelain"], cwd=repo_root)
+    status = run_cmd(
+        ["git", "status", "--porcelain", "--untracked-files=no"],
+        cwd=repo_root,
+    )
     if status:
         raise RuntimeError(
-            "repository has uncommitted or untracked changes. "
+            "repository has uncommitted tracked changes. "
             "Commit or stash changes before running performance characterization."
         )
 

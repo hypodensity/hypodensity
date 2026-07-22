@@ -98,11 +98,11 @@ python scripts/perf_characterize.py \
 
 The script will:
 
-1. Verify there are no uncommitted or untracked changes in the repository.
+1. Verify there are no uncommitted tracked changes in the repository.
 2. Build the package with `uv build`.
 3. Run `run_performance_cases` on the provided test-case folder.
-  If `--case-regex` is supplied, only matching case IDs are processed.
-4. Run `summarize_performance` comparing the reference folder and the newly generated run folder.
+4. If `--case-regex` is supplied, only matching case IDs are processed.
+5. Run `summarize_performance` comparing the reference folder and the newly generated run folder.
 
 
 ## License
