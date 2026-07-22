@@ -72,6 +72,39 @@ If you use this software in research, please cite:
 Please use the dscussion tab in the github link
 
 
+## Development: Performance Characterization
+
+Use the repository script below to run a reproducible performance characterization against a reference run.
+
+```bash
+python scripts/perf_characterize.py <repo_root> <test_case_parent_folder> <reference_result_folder> [--case-regex REGEX]
+```
+
+Example:
+
+```bash
+python scripts/perf_characterize.py \
+  /home/sorenc/CODE/hypodensity \
+  /mnt/NAS/DATABASES/SOURCE_DATA \
+  /mnt/NAS/DATABASES/RUNS/HYPODENSITY/0.1.dev19+g819909947.d20260716
+
+# Run only cases matching the regex
+python scripts/perf_characterize.py \
+  /home/sorenc/CODE/hypodensity \
+  /mnt/NAS/DATABASES/SOURCE_DATA \
+  /mnt/NAS/DATABASES/RUNS/HYPODENSITY/0.1.dev19+g819909947.d20260716 \
+  --case-regex '^C(01|02|10)$'
+```
+
+The script will:
+
+1. Verify there are no uncommitted or untracked changes in the repository.
+2. Build the package with `uv build`.
+3. Run `run_performance_cases` on the provided test-case folder.
+  If `--case-regex` is supplied, only matching case IDs are processed.
+4. Run `summarize_performance` comparing the reference folder and the newly generated run folder.
+
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
