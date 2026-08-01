@@ -2,7 +2,24 @@
 
 Non-contrast CT (NCCT) hypodensity quantification relative to the contralateral mirror region.
 
-Given a head NCCT scan, `hypodensity` registers the brain to a standard template, computes a flip-to-self registration, and produces a map of Hounsfield Unit (HU) depression relative to the contralateral hemisphere. The pipeline is designed for stroke-related analysis and outputs lesion volume estimates at configurable HU thresholds.
+Given a head NCCT scan, `hypodensity` computes a 3D mirror registration, and produces a map of Hounsfield Unit (HU) depression relative to the contralateral hemisphere. The pipeline is designed for stroke-related analysis and outputs lesion volume estimates at configurable HU thresholds.
+
+## Key Output
+The main output is the pct_depression.nii.gz map which is a scalar image that reflects the relative depression in percent, relative to the contralateral mirror region. For example, a value of 5.4 in this image means that this location is 5.3% lower than the mirror location.
+This output is also easily viewed from the rNCCT_A.png file which can be toggled with rNCCT_B.png to compare the calculated hypodensity precentages with the non contrast CT input image. 
+![Toggle between the relative hypodensity and the original non-contrast CT image](images/toggle.gif)
+
+Secondarily, the realtive hypodensity image is also output in a version that can be configured with arbitrary thresholds of the relative hypodensity value. The defaults are 1% and 4.9% relative hypodensity and for the above case the thresholded lesion map will appear as below. Note, the 1% threshold will typically contain large regions without pathology simply because of natural anatomical variation and/or image noise effects, but conversely it is very sensitive to subtle pathological changes too.
+![Thresholded lesion overlay along with lesion volume quantification](images/masks_RGB_overlay.png)
+
+## Interpretation
+
+The relative hypodensity map is a quantitative (HU ratio, unitless) map with the following properties:
+- Each voxel value represents a ratio between an area centered on the voxel with a an area centered on the contralateral voxel
+- The map values are quantitative, it is not based on an AI model
+- The map values are sensitive to natural assymetry, old lesions, artefacts, high levels of image noise. So in these situation you will see larger relative hypodensities not related to pathology. The posterior fossa often has assymetric artefacts.  
+- The mirroring has been performed using a non-linear registration [Klein et al., 2010](#citation)
+
 
 ## Pipeline overview
 
@@ -55,18 +72,13 @@ The output folder contains a DICOM series with the HU depression overlay alongsi
 
 If you use this software in research, please cite:
 
-```bibtex
-@article{christensen2023hypodensity,
-  title   = {Semiautomated Detection of Early Infarct Signs on Noncontrast CT Improves Interrater Agreement},
-  author  = {Christensen, Soren and Demeestere, Jelle and Verhaaren, Benjamin F J and Heit, Jeremy J and Von Stein, Erica Leah and Madill, Evan S and Loube, Deanne Kennedy and Dugue, Rachelle and Rengarajan, Sophie and Mlynash, Michael and Albers, Gregory W and Lemmens, Robin and Lansberg, Maarten G},
-  journal = {Stroke},
-  volume  = {54},
-  number  = {12},
-  pages   = {3090--3096},
-  year    = {2023},
-  doi     = {10.1161/STROKEAHA.123.044058}
-}
-```
+- Christensen, S. et al. *Semiautomated Detection of Early Infarct Signs on Noncontrast CT Improves Interrater Agreement.* Stroke, 54(12):3090–3096, 2023. [DOI: 10.1161/STROKEAHA.123.044058](https://doi.org/10.1161/STROKEAHA.123.044058)
+
+
+## References
+
+- Klein, S. et al. *elastix: a toolbox for intensity-based medical image registration.* IEEE Transactions on Medical Imaging, 29(1):196–205, January 2010.
+
 
 ## Help
 Please use the dscussion tab in the github link
