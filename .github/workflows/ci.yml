@@ -12,9 +12,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - name: Lint
-        run: uv tool run ruff check src/
+        run: uv run ruff check .
       - name: Format check
-        run: uv tool run ruff format --check src/
+        run: uv tool run ruff format --check .
 
   typecheck:
     runs-on: ubuntu-latest
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - name: Type check
-        run: uv tool run mypy src/
+        run: uv run mypy src
 
   test:
     runs-on: ubuntu-latest
