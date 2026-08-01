@@ -1,6 +1,6 @@
-# hypodensity
+# Hypodensity maps
 
-Non-contrast CT (NCCT) hypodensity quantification relative to the contralateral mirror region.
+This repo enables Non-contrast CT (NCCT) hypodensity quantification relative to the contralateral mirror region.
 
 Given a head NCCT scan, `hypodensity` computes a 3D mirror registration, and produces a map of Hounsfield Unit (HU) depression relative to the contralateral hemisphere. The pipeline is designed for stroke-related analysis and outputs lesion volume estimates at configurable HU thresholds.
 

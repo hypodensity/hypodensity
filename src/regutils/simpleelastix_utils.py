@@ -998,37 +998,33 @@ def set_resampling_grid_on_transform(
 def affine_nonlin(
     moving: sitk.Image,
     fixed: sitk.Image,
-    transformparameters_affine: dict | None = None,
-    transformparameters_bspline=None,
+    transformparameters_affine: itk.ParameterObject,
+    transformparameters_bspline: itk.ParameterObject,
     initial_xfm: None | itk.ParameterObject = None,
     fixedmask: sitk.Image | None = None,
-    bsplinelevels: int = 3,
 ):
-
     parameter_map_vector = itk.ParameterObject.New()
-    parameter_map_vector.AddParameterFile(os.path.join(datafolder, "affineDTI.txt"))
-    parameter_map_vector.AddParameterMap(
-        itk.ParameterObject.GetDefaultParameterMap("bspline", bsplinelevels)
-    )
+    parameter_map_vector.AddParameterMap(transformparameters_affine.GetParameterMap(0))
+    parameter_map_vector.AddParameterMap(transformparameters_bspline.GetParameterMap(0))
 
-    affine_map = parameter_map_vector.GetParameterMap(0)
-    bspline_map = parameter_map_vector.GetParameterMap(1)
+    # affine_map = parameter_map_vector.GetParameterMap(0)
+    # bspline_map = parameter_map_vector.GetParameterMap(1)
 
-    bspline_map["GridSpacingSchedule"] = ["4", "2", "1"]
-    bspline_map["FinalGridSpacingInPhysicalUnits"] = ["4", "4", "4"]
-    bspline_map["MaximumNumberOfIterations"] = ["1024"]
-    bspline_map["MaximumNumberOfSamplingAttempts"] = ["2"]
+    # bspline_map["GridSpacingSchedule"] = ["4", "2", "1"]
+    # bspline_map["FinalGridSpacingInPhysicalUnits"] = ["4", "4", "4"]
+    # bspline_map["MaximumNumberOfIterations"] = ["1024"]
+    # bspline_map["MaximumNumberOfSamplingAttempts"] = ["2"]
 
-    if transformparameters_affine:
-        for key, val in transformparameters_affine.items():
-            affine_map[key] = val
+    # if transformparameters_affine:
+    #     for key, val in transformparameters_affine.items():
+    #         affine_map[key] = val
 
-    if transformparameters_bspline:
-        for key, val in transformparameters_bspline.items():
-            bspline_map[key] = val
+    # if transformparameters_bspline:
+    #     for key, val in transformparameters_bspline.items():
+    #         bspline_map[key] = val
 
-    parameter_map_vector.SetParameterMap(0, affine_map)
-    parameter_map_vector.SetParameterMap(1, bspline_map)
+    # parameter_map_vector.SetParameterMap(0, affine_map)
+    # parameter_map_vector.SetParameterMap(1, bspline_map)
 
     # create file for initial xfm if provided
     if initial_xfm is not None:
@@ -1036,6 +1032,9 @@ def affine_nonlin(
         itk.ParameterObject.WriteParameterFile(initial_xfm, initial_xfm_filename)
     else:
         initial_xfm_filename = None
+
+    # itk.ParameterObject.WriteParameterFile(parameter_map_vector.GetParameterMap(0), os.path.join("/tmp", "affine_param_map.txt"))
+    # itk.ParameterObject.WriteParameterFile(parameter_map_vector.GetParameterMap(1), os.path.join("/tmp", "bspline_param_map.txt"))
 
     retdict = _register(
         sitk2itk(moving),
