@@ -7,7 +7,7 @@
 (GridSpacingSchedule 4 2 1)
 (ImageSampler "RandomCoordinate")
 (Interpolator "LinearInterpolator")
-(MaximumNumberOfIterations 1024)
+(MaximumNumberOfIterations 500)
 (MaximumNumberOfSamplingAttempts 2)
 (Metric "AdvancedMattesMutualInformation" "TransformBendingEnergyPenalty")
 (Metric0Weight 1.0)
