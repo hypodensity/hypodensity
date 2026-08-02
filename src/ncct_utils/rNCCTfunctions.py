@@ -1186,9 +1186,6 @@ def flipped2self(
     skull_et_interior: str,
     outputfolder: Path,
     cachemode: bool = False,
-    transformparameters_bspline_opts: dict | None = None,
-    bsplinelevels: int = 3,
-    transformparameters_affine_opts: dict | None = None,
     debug: bool = False,
 ) -> tuple[sitk.Image, sitk.Image, float]:
     start_time = datetime.datetime.now()
@@ -1251,55 +1248,10 @@ def flipped2self(
         np.flip(sitk.GetArrayFromImage(ipsi_brainmask), axis=2), ncct
     )
 
-    transformparameters_affine = {}
-
-    transformparameters_affine["MaximumStepLength"] = [
-        "10",
-        "7",
-        "5",
-        "1",
-    ]  # only for adaptive GD
-    transformparameters_affine["ImagePyramidSchedule"] = [
-        "8",
-        "8",
-        "2",
-        "4",
-        "4",
-        "2",
-        "2",
-        "2",
-        "2",
-        "1",
-        "1",
-        "1",
-    ]
-    transformparameters_affine["MaximumNumberOfIterations"] = ["200"]
-
-    transformparameters_affine["AutomaticScalesEstimation"] = [
-        "true"
-    ]  # overrides a lot of the stuff below
-    transformparameters_affine["Scales"] = [
-        str(k)
-        for k in [1000, 1000, 1000, 10000, 10000, 10000, 10000, 10000, 10000, 1, 1, 1]
-    ]
-    transformparameters_affine["AutomaticTransformInitializationMethod"] = [
-        "CenterOfGravity"
-    ]
-    transformparameters_affine["SP_a"] = ["10", "5", "2", "1"]
-    transformparameters_affine["SP_alpha"] = ["0.8"]
-    transformparameters_affine["Optimizer"] = ["AdaptiveStochasticGradientDescent"]
-    transformparameters_affine["FinalBSplineInterpolationOrder"] = ["0"]
-
-    if transformparameters_affine_opts is not None:
-        for item, val in transformparameters_affine_opts.items():
-            transformparameters_affine[item] = val
-
-    if (
-        transformparameters_bspline_opts is None
-    ):  # we dont have any defaults here - this should probably be changed
-        transformparameters_bspline = {}
-    else:
-        transformparameters_bspline = transformparameters_bspline_opts
+    transformparameters_affine = itk.ParameterObject.New()
+    transformparameters_affine.ReadParameterFile(ncct_paths.affine_param_map)
+    transformparameters_bspline = itk.ParameterObject.New()
+    transformparameters_bspline.ReadParameterFile(ncct_paths.bspline_param_map)
 
     retdict = sutl.affine_nonlin(
         ncct_flipped_img,
@@ -1307,7 +1259,6 @@ def flipped2self(
         initial_xfm=initial_affine_map,
         transformparameters_affine=transformparameters_affine,
         transformparameters_bspline=transformparameters_bspline,
-        bsplinelevels=bsplinelevels,
     )
     flip_to_self = retdict["xfmmaps"]
 

@@ -17,3 +17,6 @@ three_d_transform_template = os.path.join(resources_path, "3dtrans_ident.txt")
 template_registration_parameters = os.path.join(
     resources_path, "affineDTI_template.txt"
 )
+
+affine_param_map = os.path.join(resources_path, "affine_param_map.txt")
+bspline_param_map = os.path.join(resources_path, "bspline_param_map.txt")
