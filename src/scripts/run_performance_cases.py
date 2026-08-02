@@ -72,6 +72,8 @@ def run(config: Config) -> None:
                 "--output",
                 str(output_path),
                 "--thin2thick",
+                "--caching",
+                "--debug",
             ]
         )
 
