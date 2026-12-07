@@ -15,6 +15,7 @@ import numpy as np
 import pydicom
 import SimpleITK as sitk
 from matplotlib import cm
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from PIL import ImageDraw, ImageFont
 from scipy.signal import convolve
 from scipy.signal.windows import gaussian
@@ -792,14 +793,19 @@ def depression_map2rgb(
         cbar.ax.tick_params(colors="white", labelcolor="white")
 
         fig.patch.set_facecolor("black")
-        # savefig fill render to file - quick and dirty and to be imprved later
-        # put in a tempdir
-        with tempfile.TemporaryDirectory() as tdir:
-            plt.savefig(os.path.join(tdir, "colorbar_tmp.png"), dpi=300)
-            plt.close(fig)
-            cbar_arr = imageio.v2.imread(os.path.join(tdir, "colorbar_tmp.png"))[
-                :, :, 0:3
-            ]
+        # render in memory with Agg; figsize * dpi is a float and Agg truncates it,
+        # so the row count can be off by one - pad/crop to match merged_rgb exactly
+        canvas = FigureCanvasAgg(fig)
+        canvas.draw()
+        cbar_arr = np.asarray(canvas.buffer_rgba())[:, :, 0:3].astype(merged_rgb.dtype)
+        plt.close(fig)
+        n_rows = merged_rgb.shape[0]
+        if cbar_arr.shape[0] < n_rows:
+            pad = np.zeros(
+                (n_rows - cbar_arr.shape[0], *cbar_arr.shape[1:]), dtype=cbar_arr.dtype
+            )
+            cbar_arr = np.concatenate((cbar_arr, pad), axis=0)
+        cbar_arr = cbar_arr[:n_rows]
 
         imageio.imwrite(
             outputfolder / "rNCCT_A.png",
