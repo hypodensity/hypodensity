@@ -1,0 +1,386 @@
+/*
+ * Dark theme for the run comparison app (Dash serves assets/ automatically,
+ * in alphabetical order: theme.css, then viewer.css).
+ *
+ * Dash 4 components (Dropdown, Slider, ...) are themed through the
+ * --Dash-* variables below; everything else uses the app variables.
+ * Fonts are local system fonts only (no downloads): Inter if installed,
+ * otherwise Ubuntu Sans / Segoe UI / Noto Sans.
+ */
+
+:root {
+  --bg: #0d1014;
+  --surface: #161a21;
+  --surface-2: #1d222b;
+  --surface-3: #252b36;
+  --border: #2a313c;
+  --border-strong: #3a4250;
+  --text: #d7dce3;
+  --text-strong: #f2f4f7;
+  --muted: #8b94a3;
+  --accent: #5cc8e0;
+  --accent-strong: #7fd6ea;
+  --run-a: #4c9aff;
+  --run-b: #ff6b5a;
+  --warn: #e8b04a;
+  --radius: 8px;
+  --radius-sm: 5px;
+  --font: "Inter", "Ubuntu Sans", "Segoe UI", "Noto Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Ubuntu Sans Mono", "Ubuntu Mono", ui-monospace,
+    "DejaVu Sans Mono", monospace;
+  --header-h: 92px;
+
+  /* Dash 4 component theme */
+  --Dash-Fill-Inverse-Strong: var(--surface-2);
+  --Dash-Fill-Interactive-Strong: var(--accent);
+  --Dash-Fill-Interactive-Weak: rgba(92, 200, 224, 0.08);
+  --Dash-Fill-Primary-Hover: rgba(255, 255, 255, 0.05);
+  --Dash-Fill-Primary-Active: rgba(92, 200, 224, 0.14);
+  --Dash-Fill-Disabled: rgba(255, 255, 255, 0.06);
+  --Dash-Stroke-Strong: var(--border-strong);
+  --Dash-Stroke-Weak: var(--border);
+  --Dash-Text-Strong: var(--text-strong);
+  --Dash-Text-Primary: var(--text);
+  --Dash-Text-Weak: var(--muted);
+  --Dash-Text-Disabled: #5d6573;
+  --Dash-Shading-Strong: rgba(0, 0, 0, 0.55);
+  --Dash-Shading-Weak: rgba(0, 0, 0, 0.35);
+  --Dash-Tooltip-Background-Color: var(--surface-3);
+  --Dash-Tooltip-Border-Color: var(--border-strong);
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(92, 200, 224, 0.35);
+}
+
+/* ---------- header ---------- */
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  gap: 1.25rem;
+  min-height: var(--header-h);
+  box-sizing: border-box;
+  padding: 0.9rem 1.5rem 0.6rem;
+  background: rgba(13, 16, 20, 0.92);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 150px;
+  padding-top: 0.2rem;
+}
+
+.brand-mark {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.brand-title {
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.run-picker {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 560px;
+}
+
+.run-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.run-picker-row > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.run-picker-row .dash-dropdown {
+  width: 100%;
+}
+
+.run-picker-row .dash-dropdown-value,
+.run-dropdown .dash-dropdown-option {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.run-letter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #fff;
+}
+
+.run-letter-a {
+  background: var(--run-a);
+}
+
+.run-letter-b {
+  background: var(--run-b);
+}
+
+.run-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-height: 22px;
+  margin: 0.45rem 0 0 34px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.chip-layout {
+  color: var(--accent);
+  border-color: rgba(92, 200, 224, 0.35);
+}
+
+.chip-mono {
+  font-family: var(--font-mono);
+}
+
+.chip-warn {
+  color: var(--warn);
+  border-color: rgba(232, 176, 74, 0.4);
+}
+
+/* ---------- buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 34px;
+  padding: 0 0.9rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.btn:hover {
+  background: var(--surface-3);
+  border-color: var(--accent);
+  color: var(--text-strong);
+}
+
+.btn:focus-visible,
+.ab-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn-ghost {
+  margin-left: auto;
+  background: transparent;
+}
+
+/* ---------- tabs ---------- */
+
+.app-tabs-parent {
+  max-width: 420px;
+  padding: 0.9rem 1.5rem 0;
+}
+
+.app-tabs {
+  display: inline-flex !important;
+  width: auto !important;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.app-tab {
+  padding: 0.45rem 1.4rem !important;
+  border: none !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.app-tab:hover {
+  color: var(--text) !important;
+}
+
+.app-tab--selected {
+  background: var(--surface-3) !important;
+  color: var(--text-strong) !important;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* ---------- panels and toolbars ---------- */
+
+.app-main {
+  padding: 0.9rem 1.5rem 1.5rem;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 180px;
+}
+
+.field-wide {
+  min-width: 360px;
+}
+
+.field-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hint {
+  padding-bottom: 0.55rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.aggregate-graph {
+  /* height is set inline in app.py (dcc.Graph overrides stylesheet heights) */
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+/* ---------- case viewer controls ---------- */
+
+.ab-toggle {
+  display: inline-flex;
+  height: 34px;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.ab-seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  border-radius: 4px;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  transition: background 0.12s, color 0.12s;
+}
+
+.ab-seg-a.active {
+  background: var(--run-a);
+  color: #fff;
+}
+
+.ab-seg-b.active {
+  background: var(--run-b);
+  color: #fff;
+}
+
+.key-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin-left: auto;
+  padding-bottom: 0.45rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.2em;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.slice-row {
+  align-items: center;
+  gap: 1rem;
+}
+
+.slice-slider {
+  flex: 1;
+}
+
+/* ---------- scrollbars ---------- */
+
+* {
+  scrollbar-color: var(--border-strong) transparent;
+}

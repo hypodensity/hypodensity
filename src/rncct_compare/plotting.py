@@ -2,9 +2,18 @@
 
 Generalizes src/scripts/summarize_performance.py's matplotlib scatter into
 a reusable, interactive Plotly figure driven by the AggregateMetric registry.
+Colours follow the dark theme in assets/theme.css.
 """
 
 import plotly.graph_objects as go
+
+# keep in step with the CSS variables in assets/theme.css
+_SURFACE = "#161a21"
+_GRID = "#262c36"
+_TEXT = "#d7dce3"
+_MUTED = "#8b94a3"
+_ACCENT = "#5cc8e0"
+_FONT = '"Inter", "Ubuntu Sans", "Segoe UI", "Noto Sans", system-ui, sans-serif'
 
 
 def default_scatter(
@@ -27,7 +36,7 @@ def default_scatter(
                 x=[lo, hi],
                 y=[lo, hi],
                 mode="lines",
-                line=dict(color="firebrick", dash="dash"),
+                line=dict(color=_MUTED, dash="dash", width=1),
                 name="identity",
                 hoverinfo="skip",
             )
@@ -40,21 +49,49 @@ def default_scatter(
             x=values_a,
             y=values_b,
             mode="markers",
-            marker=dict(size=9, color="steelblue"),
+            marker=dict(
+                size=11,
+                color=_ACCENT,
+                opacity=0.9,
+                line=dict(color=_SURFACE, width=1.5),
+            ),
             text=case_ids,
             hovertemplate=(
-                f"case %{{text}}<br>{run_a_name}: %{{x:.3f}}<br>{run_b_name}: %{{y:.3f}}<extra></extra>"
+                f"<b>case %{{text}}</b><br>A {run_a_name}: %{{x:.3f}}"
+                f"<br>B {run_b_name}: %{{y:.3f}}<extra></extra>"
             ),
             name="cases",
         )
     )
 
-    fig.update_layout(
-        xaxis_title=f"{metric_label} -- {run_a_name}",
-        yaxis_title=f"{metric_label} -- {run_b_name}",
-        showlegend=False,
-        template="plotly_white",
-        height=650,
+    axis = dict(
+        gridcolor=_GRID,
+        zerolinecolor=_GRID,
+        linecolor=_GRID,
+        tickfont=dict(color=_MUTED),
+        title_font=dict(color=_TEXT, size=13),
     )
-    fig.update_yaxes(scaleanchor="x", scaleratio=1)
+    # Both axes share one range, so the identity line runs corner to corner.
+    # The plot is not forced square: it fills the available space instead.
+    fig.update_xaxes(
+        title_text=f"A · {run_a_name}" if run_a_name else "",
+        **axis,
+    )
+    fig.update_yaxes(
+        title_text=f"B · {run_b_name}" if run_b_name else "",
+        **axis,
+    )
+    fig.update_layout(
+        title=dict(text=metric_label, font=dict(size=15, color=_TEXT), x=0.01),
+        showlegend=False,
+        paper_bgcolor=_SURFACE,
+        plot_bgcolor=_SURFACE,
+        font=dict(family=_FONT, color=_TEXT),
+        hoverlabel=dict(bgcolor="#222833", bordercolor=_GRID, font_color=_TEXT),
+        margin=dict(l=70, r=24, t=44, b=56),
+        # left drag pans; the wheel zooms at the cursor (scrollZoom in app.py)
+        dragmode="pan",
+        hovermode="closest",
+        autosize=True,
+    )
     return fig

@@ -18,7 +18,7 @@ flip-to-self (mirror) registration → CSF-aware masking → smoothing →
 ## Commands
 - Pipeline: `uv run run_rncct --input <nii|dicom> --output <dir> [--thin2thick --caching --debug]`
 - Build wheel: `uv build --wheel` → `dist/hypodensity-<version>-py3-none-any.whl`
-- Performance run: `uv run run_performance_cases --test-case-folder /mnt/NAS/DATABASES/SOURCE_DATA --output-folder-parent /mnt/NAS/DATABASES/RUNS/HYPODENSITY --wheel dist/<wheel>`
+- Performance run: `uv run run_performance_cases --test-case-folder /mnt/NAS/DATABASES/SOURCE_DATA --output-folder-parent /mnt/NAS/DATABASES/RUNS --wheel dist/<wheel>`
   - `--wheel` installs the wheel into a temp uv venv and uses its `run_rncct`;
     output folder = wheel version. Without `--wheel`, uses the `run_rncct`
     next to the current interpreter. Always passes `--caching --debug`.
@@ -29,24 +29,35 @@ flip-to-self (mirror) registration → CSF-aware masking → smoothing →
 ## Performance comparison web viewer (`src/rncct_compare/`), current focus
 Dash app comparing two `run_rncct` runs. Details in `src/rncct_compare/README.md`.
 
-- Launch: `uv run compare_rncct_runs --base-dir /mnt/NAS/DATABASES/RUNS/HYPODENSITY`
+- Launch: `uv run compare_rncct_runs` (default `--base-dir /mnt/NAS/DATABASES/RUNS`)
   → http://127.0.0.1:8050 (`--host/--port/--debug`). Entry: `src/scripts/compare_runs.py`.
 - `--base-dir` must be the direct parent of run folders: discovery only looks one
-  level down (`<base>/<run>/<case>/processing_summary.json`). The default
-  `/mnt/NAS/DATABASES/RUNS` is one level too high for the HYPODENSITY runs.
-- Case layout: `<run>/<case>/00_import/ .. 11_lesion_masks/` (stage folders with
-  `.nii.gz` + `.png`), plus `processing_summary.json` (lesion_volumes,
-  elapsed_times, config). Runs are matched by case folder name.
-- Module roles: `discovery.py` (runs/cases, cached summary load), `registry.py`
-  (`AggregateMetric`, `CaseView` dataclasses), `metrics.py` (`AGGREGATE_METRICS`),
-  `views.py` (`CASE_VIEWS`), `rendering.py` (PNG/NIfTI slice → base64 data URI),
-  `plotting.py` (scatter with identity line), `app.py` (layout + callbacks).
-- Extension rule: new metrics/views are added by registering in `metrics.py` /
-  `views.py`, not by editing `app.py`. Extractors must tolerate older
-  `processing_summary.json` schemas (`.get`, return `None`; such cases are dropped).
+  level down (`<base>/<run>/<case>/processing_summary.json`). Runs live directly
+  in `/mnt/NAS/DATABASES/RUNS/<run>/`.
+- Two on-disk layouts, detected from files (never from version; versions on
+  disk are not chronological): **staged** (`<case>/00_import/ .. 11_lesion_masks/`,
+  summary has `elapsed_times`) and **flat** (older; files directly in `<case>/`,
+  no timings). Flat runs map only the PNGs verified to match a staged output
+  (see `FlatLayout`); flat volumes are not mapped. Lesion volumes work across both.
+- Every staged output has a named key in `artifacts.py`; `layouts.py` adapters
+  (`StagedLayout`, `FlatLayout`) map keys to files. `Run`/`Case`/`CaseSummary`
+  are what views and metrics use. Unsupported views/metrics are greyed out.
+- Extension rule: add outputs in `artifacts.py`, metrics in `metrics.py`, custom
+  views in `views.py`; never edit `app.py` for a new comparison and never build
+  paths in views. Details in `src/rncct_compare/README.md`.
 - Images are served only as data URIs from callbacks (no static file route, so no
   path traversal surface). Keep it that way.
-- No tests for `rncct_compare` yet.
+- Look: dark theme in `assets/theme.css` (CSS variables; Dash 4 components are
+  themed via `--Dash-*` variables, not class overrides; local fonts only, no
+  downloads). Plot colours in `plotting.py` mirror those variables. Python
+  changes need a server restart; CSS/JS assets do not.
+- Case viewer: both runs' images are stacked in `#case-stage`; zoom/pan/Space
+  live in `assets/viewer.js` (keys caught in capture phase; Space ignored in text
+  fields and open dropdowns). The A/B switch is a clientside callback, so keep
+  it free of server round trips.
+- Tests: `test/unit/test_rncct_compare_layouts.py`. UI checked with Playwright
+  against system Chrome (`uv run --no-project --with playwright`, `channel="chrome"`);
+  not part of the test suite.
 - The NAS (`/mnt/NAS`) may not be mounted in every environment.
 
 ## Mirror registration config

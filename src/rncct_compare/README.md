@@ -23,87 +23,84 @@ a run.
 | `--debug` | off | Run the Dash dev server in debug mode |
 
 - **Aggregate tab**: pick a metric, see a scatter of that metric across every
-  case shared by both runs (identity line included). Click a point to jump to
-  that case's detail view.
-- **Case detail tab**: pick a case and a view; NIfTI-backed views get a slice
-  slider. A toggle button switches the displayed image between Run A and
-  Run B (rather than showing both side by side), so it's easy to spot
-  differences by clicking back and forth on the same image position.
+  case shared by both runs (identity line included; both axes share one range).
+  Drag pans, the scroll wheel zooms at the cursor, double-click resets; hover
+  shows the case and both runs' values. Click a point to jump to that case's
+  detail view.
+- **Case detail tab**: pick a case and a view; volume views get a slice
+  slider. Run A and Run B are both loaded and stacked; switching between them
+  is instant and keeps the zoom and position, so differences show up as
+  flicker at the same spot. Controls:
 
-## How a run/case is laid out on disk
+  | Input | Action |
+  |---|---|
+  | Space (or the button) | switch between Run A and Run B |
+  | scroll wheel | zoom around the cursor |
+  | drag | pan |
+  | double-click, `0` | fit to the window |
+  | `+` / `-` | zoom around the centre |
 
-```
-<run_folder>/<case_id>/
-  00_import/ .. 11_lesion_masks/     # numbered stage folders: .nii.gz volumes, .png renders
-  processing_summary.json            # lesion_volumes, elapsed_times, run config
-```
+  Space is ignored while typing in a text field or while a dropdown is open.
+  A new image size (other view or case) refits; another run or slice keeps
+  the zoom. Past 150 % pixels are drawn sharp (no smoothing).
 
-A run is matched between Run A and Run B by case folder name.
+## Run layouts on disk
+
+Two layouts exist under `/mnt/NAS/DATABASES/RUNS`. The layout is detected
+from the files (`layouts.py`), never from the version: version numbers are
+not chronological (`1.0.0.post2` predates `0.1.dev44`) and some runs have
+plain names like `baseline`.
+
+| Layout | On disk | Compared |
+|---|---|---|
+| staged (0.1.dev33 and later) | `<case>/00_import/ .. 11_lesion_masks/`, summary with `elapsed_times` | every named output, lesion volumes, stage timings |
+| flat (older) | every file directly in `<case>/`, summary without timings | the 38 PNGs that match a staged artifact (rNCCT, overlay, template reg, brain masking, mirroring, CSF masks, smoothing), lesion volumes |
+
+A run is any direct child of `--base-dir` with at least one case folder
+holding a `processing_summary.json`; runs are matched by case folder name.
+Views and metrics that one of the two selected runs cannot provide are shown
+greyed out. Debug PNGs exist only in debug-mode runs; for other runs a mapped
+view shows a "not found" placeholder. Flat volumes are not mapped, and neither
+are `ipsi_csfmaskA/B.png`: staged runs only write the mirror CSF-mask montages.
 
 ## Package layout
 
 | File | Responsibility |
 |------|----------------|
-| `discovery.py` | Finds run/case folders on disk, loads `processing_summary.json` (cached) |
+| `artifacts.py` | `ARTIFACTS`: every named output of a case, with its kind (png / volume / transform) and its staged path |
+| `layouts.py` | Layout adapters (`StagedLayout`, `FlatLayout`) mapping artifact keys to files; `Run`, `Case`, `CaseSummary` (normalized summary), `RunVersion` (version, git sha, uncommitted-build date from the folder name); `discover_runs` |
 | `registry.py` | The extensibility contract: `AggregateMetric` and `CaseView` dataclasses |
 | `metrics.py` | Registered aggregate metrics (`AGGREGATE_METRICS`) |
-| `views.py` | Registered case views (`CASE_VIEWS`) |
-| `rendering.py` | Turns on-disk PNGs/NIfTI volumes into images; encodes everything as base64 data URIs |
+| `views.py` | Registered case views (`CASE_VIEWS`), one generated per PNG/volume artifact |
+| `rendering.py` | Passes PNG files through as is; renders volume slices (scalar or RGB); encodes as base64 data URIs |
 | `plotting.py` | Generic interactive scatter (identity line, per-case hover/click) used by the Aggregate tab |
-| `app.py` | The Dash layout and callbacks (`create_app(base_dir)`) |
+| `app.py` | The Dash layout and callbacks (`create_app(base_dir)`); the A/B switch is a clientside callback |
+| `assets/theme.css` | Dark theme: app colours/fonts as CSS variables, plus the `--Dash-*` variables that theme Dash 4 components (keep `plotting.py` colours in step) |
+| `assets/viewer.js`, `assets/viewer.css` | Zoom/pan/keyboard for the case viewer (served automatically by Dash; shipped via `package-data`) |
 
-All images are returned as base64 data URIs generated inside callbacks —
+All images are returned as base64 data URIs generated inside callbacks --
 there is no Flask static-file route serving paths off the NAS, so there's no
 path-traversal surface to defend.
 
 ## Adding a new comparison
 
-This is the intended extension point — adding a comparison should never
-require touching `app.py`.
+Adding a comparison should never require touching `app.py`, and views and
+metrics never build paths or read raw JSON themselves.
 
-**A new scalar from `processing_summary.json`** — add an entry to
-`AGGREGATE_METRICS` in `metrics.py`:
+**A new output file of the pipeline** -- add an `Artifact` to `ARTIFACTS` in
+`artifacts.py`. A PNG or volume automatically gets a case view. If an older
+layout also has the file, add its path to that layout's `relative_paths`.
 
-```python
-AggregateMetric(
-    id="elapsed_csf_seg_ipsi",
-    label="CSF seg (ipsi) time (s)",
-    extract=_elapsed_stage("csf_seg_ipsi"),
-)
-```
+**A new scalar from `processing_summary.json`** -- add an `AggregateMetric`
+to `metrics.py`. `extract` gets a `CaseSummary` and returns `None` when the
+value is not available; set `available` when only some runs can have it
+(as for the timing metrics), so it is disabled for other run pairs.
 
-`extract` should use defensive `.get(...)` lookups and return `None` when the
-value isn't available — older runs use different `processing_summary.json`
-schemas (e.g. some lack `elapsed_times` entirely), and cases with a `None`
-value on either side are silently dropped from the scatter rather than
-crashing.
+**A new layout** -- subclass `Layout` in `layouts.py` with `detect` and
+`relative_paths`, and add it to `LAYOUTS` (most specific first).
 
-**A new per-case image or volume view** — add an entry to `CASE_VIEWS` in
-`views.py`. For a pre-rendered PNG from a stage folder:
+**A custom view** (not "one artifact, shown as is") -- append a `CaseView`
+with a `render(case, slice_index)` function and the artifact keys it
+`requires`; it is offered only when both runs' layouts support them.
 
-```python
-CaseView(
-    id="my_new_view",
-    label="My new view",
-    sliceable=False,
-    render=_static_png("07_refine_csf_mask", "some_output.png"),
-)
-```
-
-For a `.nii.gz`/`.nii` volume (slice slider shown automatically):
-
-```python
-_my_render, _my_path = _nifti_slice("06_csf_seg", "some_volume.nii.gz")
-CaseView(
-    id="my_volume_view",
-    label="My volume view",
-    sliceable=True,
-    render=_my_render,
-    volume_path=_my_path,
-)
-```
-
-If a quantity needs a genuinely custom rendering (not "one image per run,
-optionally sliceable"), write its own `render`/`extract` function — the
-dataclasses in `registry.py` only require the function signature, not a
-particular implementation.
+Tests: `test/unit/test_rncct_compare_layouts.py`.
