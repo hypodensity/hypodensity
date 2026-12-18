@@ -23,7 +23,9 @@ flip-to-self (mirror) registration → CSF-aware masking (ICV + CSF network) →
     output folder = wheel version. Without `--wheel`, uses the `run_rncct`
     next to the current interpreter. Always passes `--caching --debug`.
   - `--label <name>` names the run folder `<name>_<version>`.
-  - Existing case output folders are skipped (resumable).
+  - The wheel's venv is pinned to this checkout's `uv.lock` (unpinned, torch
+    upgrades broke monai). Cases with a `processing_summary.json` are skipped
+    (resumable); failed cases are re-run and make the script exit non-zero.
 - End-to-end (clean repo check → build → run → summarize): `scripts/perf_characterize.py`
 - Summary plot of two runs: `scripts.summarize_performance` (`--folder-a/--folder-b`)
 
