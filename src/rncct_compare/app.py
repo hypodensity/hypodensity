@@ -4,113 +4,273 @@ from pathlib import Path
 
 from dash import Dash, Input, Output, State, dcc, html
 
-from rncct_compare.discovery import CaseContext, load_summary, shared_cases
-from rncct_compare.discovery import discover_runs as _discover_runs
+from rncct_compare.layouts import Run, discover_runs, shared_case_ids
 from rncct_compare.metrics import AGGREGATE_METRICS, METRICS_BY_ID
 from rncct_compare.plotting import default_scatter
 from rncct_compare.rendering import image_to_data_uri, nifti_slice_count
 from rncct_compare.views import CASE_VIEWS, VIEWS_BY_ID
 
 
+def _run_label(run: Run) -> str:
+    layout = run.layout.name if run.layout else "unknown"
+    return f"{run.name}  [{layout}, {len(run.case_ids)} cases]"
+
+
+def _chip(text: str, kind: str = "") -> html.Span:
+    return html.Span(text, className=f"chip {kind}".strip())
+
+
+def _run_info(run: Run | None) -> list:
+    if run is None:
+        return []
+    version = run.version
+    chips = [
+        _chip(run.layout.name if run.layout else "unknown layout", "chip-layout"),
+        _chip(f"{len(run.case_ids)} cases"),
+        _chip("timings" if run.has_timings else "no timings"),
+    ]
+    if version.git_sha:
+        chips.append(_chip(version.git_sha, "chip-mono"))
+    if version.dirty_date:
+        chips.append(
+            _chip(f"uncommitted · {version.dirty_date.isoformat()}", "chip-warn")
+        )
+    return chips
+
+
+def _run_picker(letter: str) -> html.Div:
+    key = letter.lower()
+    return html.Div(
+        className=f"run-picker run-picker-{key}",
+        children=[
+            html.Div(
+                className="run-picker-row",
+                children=[
+                    html.Span(letter, className=f"run-letter run-letter-{key}"),
+                    dcc.Dropdown(
+                        id=f"run-{key}-dropdown",
+                        placeholder=f"Select run {letter}",
+                        className="run-dropdown",
+                    ),
+                ],
+            ),
+            html.Div(id=f"run-{key}-info", className="run-info"),
+        ],
+    )
+
+
+def _field(label: str, control, class_name: str = "") -> html.Div:
+    return html.Div(
+        className=f"field {class_name}".strip(),
+        children=[html.Label(label, className="field-label"), control],
+    )
+
+
+_KEY_HINTS = [
+    ("Space", "switch run"),
+    ("scroll", "zoom"),
+    ("drag", "pan"),
+    ("0", "fit"),
+    ("+ / −", "zoom"),
+]
+
+
+def _options(items, enabled, why_disabled: str) -> list[dict]:
+    return [
+        {
+            "label": item.label if ok else f"{item.label}  ({why_disabled})",
+            "value": item.id,
+            "disabled": not ok,
+        }
+        for item, ok in zip(items, enabled, strict=True)
+    ]
+
+
+def _keep_or_first_enabled(current, options: list[dict]):
+    enabled = [o["value"] for o in options if not o["disabled"]]
+    if current in enabled:
+        return current
+    return enabled[0] if enabled else None
+
+
 def create_app(base_dir: str) -> Dash:
     app = Dash(__name__, title="rNCCT run comparison")
 
-    def run_path(run_name: str) -> str:
-        return str(Path(base_dir) / run_name)
+    # Run folders are scanned on start and on "Refresh runs"; callbacks look
+    # runs up here instead of re-listing the NAS on every interaction.
+    runs: dict[str, Run] = {}
+
+    def rescan() -> None:
+        runs.clear()
+        runs.update({run.name: run for run in discover_runs(base_dir)})
+
+    def get_run(name: str | None) -> Run | None:
+        if not name:
+            return None
+        if name not in runs:
+            path = Path(base_dir) / name
+            if not path.is_dir():
+                return None
+            runs[name] = Run.load(path)
+        return runs[name]
+
+    rescan()
 
     app.layout = html.Div(
-        style={"fontFamily": "sans-serif", "margin": "1.5rem"},
+        className="app",
         children=[
-            html.H2("rNCCT run comparison"),
-            html.Div(
-                style={"display": "flex", "gap": "1rem", "alignItems": "center"},
+            html.Header(
+                className="app-header",
                 children=[
                     html.Div(
-                        [html.Label("Run A"), dcc.Dropdown(id="run-a-dropdown")],
-                        style={"minWidth": "320px"},
+                        className="brand",
+                        children=[
+                            html.Span("rNCCT", className="brand-mark"),
+                            html.Span("Run comparison", className="brand-title"),
+                        ],
                     ),
-                    html.Div(
-                        [html.Label("Run B"), dcc.Dropdown(id="run-b-dropdown")],
-                        style={"minWidth": "320px"},
+                    _run_picker("A"),
+                    _run_picker("B"),
+                    html.Button(
+                        "↻ Refresh",
+                        id="refresh-button",
+                        n_clicks=0,
+                        className="btn btn-ghost",
+                        title="Rescan the run folders",
                     ),
-                    html.Button("Refresh runs", id="refresh-button", n_clicks=0),
                 ],
             ),
-            html.Hr(),
             dcc.Store(id="selected-case-store"),
             dcc.Tabs(
                 id="tabs",
                 value="tab-aggregate",
+                className="app-tabs",
+                parent_className="app-tabs-parent",
                 children=[
-                    dcc.Tab(label="Aggregate", value="tab-aggregate"),
-                    dcc.Tab(label="Case detail", value="tab-case"),
-                ],
-            ),
-            html.Div(
-                id="tab-aggregate-content",
-                children=[
-                    dcc.Dropdown(
-                        id="metric-dropdown",
-                        options=[
-                            {"label": m.label, "value": m.id} for m in AGGREGATE_METRICS
-                        ],
-                        value=AGGREGATE_METRICS[0].id,
-                        style={"maxWidth": "420px", "margin": "1rem 0"},
+                    dcc.Tab(
+                        label="Aggregate",
+                        value="tab-aggregate",
+                        className="app-tab",
+                        selected_className="app-tab--selected",
                     ),
-                    dcc.Graph(id="aggregate-graph"),
+                    dcc.Tab(
+                        label="Case detail",
+                        value="tab-case",
+                        className="app-tab",
+                        selected_className="app-tab--selected",
+                    ),
                 ],
             ),
-            html.Div(
-                id="tab-case-content",
+            html.Main(
+                className="app-main",
                 children=[
-                    html.Div(
-                        style={"display": "flex", "gap": "1rem", "margin": "1rem 0"},
+                    html.Section(
+                        id="tab-aggregate-content",
+                        className="panel",
                         children=[
                             html.Div(
-                                [html.Label("Case"), dcc.Dropdown(id="case-dropdown")],
-                                style={"minWidth": "220px"},
-                            ),
-                            html.Div(
-                                [
-                                    html.Label("View"),
-                                    dcc.Dropdown(
-                                        id="view-dropdown",
-                                        options=[
-                                            {"label": v.label, "value": v.id}
-                                            for v in CASE_VIEWS
-                                        ],
-                                        value=CASE_VIEWS[0].id,
+                                className="toolbar",
+                                children=[
+                                    _field(
+                                        "Metric",
+                                        dcc.Dropdown(
+                                            id="metric-dropdown",
+                                            value=AGGREGATE_METRICS[0].id,
+                                            clearable=False,
+                                        ),
+                                        "field-wide",
+                                    ),
+                                    html.Span(
+                                        "Click a point to open that case",
+                                        className="hint",
                                     ),
                                 ],
-                                style={"minWidth": "260px"},
+                            ),
+                            dcc.Graph(
+                                id="aggregate-graph",
+                                className="aggregate-graph",
+                                config={
+                                    "displaylogo": False,
+                                    "scrollZoom": True,
+                                    "doubleClick": "reset",
+                                },
+                                responsive=True,
+                                # inline: dcc.Graph's own inline height would
+                                # override a stylesheet height
+                                style={
+                                    "height": "calc(100vh - var(--header-h) - 190px)",
+                                    "minHeight": "480px",
+                                },
                             ),
                         ],
                     ),
-                    html.Div(
-                        id="slice-slider-container",
-                        style={"margin": "0.5rem 0 1.5rem 0", "display": "none"},
-                        children=[dcc.Slider(id="slice-slider", step=1)],
-                    ),
-                    dcc.Store(id="toggle-run-store", data="a"),
-                    html.Div(
-                        style={
-                            "display": "flex",
-                            "alignItems": "center",
-                            "gap": "1rem",
-                            "margin": "0.5rem 0",
-                        },
+                    html.Section(
+                        id="tab-case-content",
+                        className="panel",
                         children=[
-                            html.Button(id="toggle-run-button", n_clicks=0),
-                            html.H4(id="active-run-label", style={"margin": 0}),
+                            html.Div(
+                                className="toolbar",
+                                children=[
+                                    _field("Case", dcc.Dropdown(id="case-dropdown")),
+                                    _field(
+                                        "View",
+                                        dcc.Dropdown(
+                                            id="view-dropdown",
+                                            value=CASE_VIEWS[0].id,
+                                            clearable=False,
+                                        ),
+                                        "field-wide",
+                                    ),
+                                    dcc.Store(id="toggle-run-store", data="a"),
+                                    html.Button(
+                                        id="toggle-run-button",
+                                        n_clicks=0,
+                                        className="ab-toggle",
+                                        title="Switch run (Space)",
+                                        children=[
+                                            html.Span("A", id="ab-seg-a"),
+                                            html.Span("B", id="ab-seg-b"),
+                                        ],
+                                    ),
+                                    html.Div(
+                                        className="key-hints",
+                                        children=[
+                                            html.Span(
+                                                [html.Kbd(key), " " + action],
+                                                className="key-hint",
+                                            )
+                                            for key, action in _KEY_HINTS
+                                        ],
+                                    ),
+                                ],
+                            ),
+                            html.Div(
+                                id="slice-slider-container",
+                                className="slice-row",
+                                style={"display": "none"},
+                                children=[
+                                    html.Span("Slice", className="field-label"),
+                                    html.Div(
+                                        dcc.Slider(id="slice-slider", step=1),
+                                        className="slice-slider",
+                                    ),
+                                ],
+                            ),
+                            html.Div(
+                                id="case-viewport",
+                                children=[
+                                    html.Div(
+                                        id="case-stage",
+                                        children=[
+                                            html.Img(id="case-image-a", alt=""),
+                                            html.Img(id="case-image-b", alt=""),
+                                        ],
+                                    ),
+                                    html.Div(id="viewer-badge"),
+                                    html.Div(id="viewer-zoom"),
+                                ],
+                            ),
                         ],
-                    ),
-                    html.Img(
-                        id="case-image-display",
-                        style={
-                            "maxWidth": "90%",
-                            "maxHeight": "90%",
-                            "border": "1px solid #ccc",
-                        },
                     ),
                 ],
             ),
@@ -122,9 +282,20 @@ def create_app(base_dir: str) -> Dash:
         Output("run-b-dropdown", "options"),
         Input("refresh-button", "n_clicks"),
     )
-    def update_run_options(_n_clicks):
-        options = [{"label": name, "value": name} for name in _discover_runs(base_dir)]
+    def update_run_options(n_clicks):
+        if n_clicks:
+            rescan()
+        options = [{"label": _run_label(r), "value": r.name} for r in runs.values()]
         return options, options
+
+    @app.callback(
+        Output("run-a-info", "children"),
+        Output("run-b-info", "children"),
+        Input("run-a-dropdown", "value"),
+        Input("run-b-dropdown", "value"),
+    )
+    def update_run_info(run_a, run_b):
+        return _run_info(get_run(run_a)), _run_info(get_run(run_b))
 
     @app.callback(
         Output("tab-aggregate-content", "style"),
@@ -133,8 +304,24 @@ def create_app(base_dir: str) -> Dash:
     )
     def toggle_tabs(tab_value):
         if tab_value == "tab-aggregate":
-            return {"display": "block"}, {"display": "none"}
-        return {"display": "none"}, {"display": "block"}
+            return {}, {"display": "none"}
+        return {"display": "none"}, {}
+
+    @app.callback(
+        Output("metric-dropdown", "options"),
+        Output("metric-dropdown", "value"),
+        Input("run-a-dropdown", "value"),
+        Input("run-b-dropdown", "value"),
+        State("metric-dropdown", "value"),
+    )
+    def update_metric_options(run_a, run_b, current):
+        a, b = get_run(run_a), get_run(run_b)
+        enabled = [
+            a is None or b is None or (m.available(a) and m.available(b))
+            for m in AGGREGATE_METRICS
+        ]
+        options = _options(AGGREGATE_METRICS, enabled, "not in both runs")
+        return options, _keep_or_first_enabled(current, options)
 
     @app.callback(
         Output("aggregate-graph", "figure"),
@@ -143,22 +330,26 @@ def create_app(base_dir: str) -> Dash:
         Input("metric-dropdown", "value"),
     )
     def update_aggregate_graph(run_a, run_b, metric_id):
-        if not run_a or not run_b or not metric_id:
+        a, b = get_run(run_a), get_run(run_b)
+        metric = METRICS_BY_ID.get(metric_id)
+        if a is None or b is None or metric is None:
             return default_scatter([], [], [], "", "", "")
 
-        metric = METRICS_BY_ID[metric_id]
-        path_a, path_b = run_path(run_a), run_path(run_b)
         case_ids, values_a, values_b = [], [], []
-        for case_id in shared_cases(path_a, path_b):
-            value_a = metric.extract(load_summary(path_a, case_id))
-            value_b = metric.extract(load_summary(path_b, case_id))
+        for case_id in shared_case_ids(a, b):
+            summary_a, summary_b = a.case(case_id).summary(), b.case(case_id).summary()
+            if summary_a is None or summary_b is None:
+                continue
+            value_a, value_b = metric.extract(summary_a), metric.extract(summary_b)
             if value_a is None or value_b is None:
                 continue
             case_ids.append(case_id)
             values_a.append(value_a)
             values_b.append(value_b)
 
-        return default_scatter(case_ids, values_a, values_b, run_a, run_b, metric.label)
+        return default_scatter(
+            case_ids, values_a, values_b, a.name, b.name, metric.label
+        )
 
     @app.callback(
         Output("tabs", "value"),
@@ -184,9 +375,10 @@ def create_app(base_dir: str) -> Dash:
         State("case-dropdown", "value"),
     )
     def update_case_dropdown(run_a, run_b, selected_case, current_value):
-        if not run_a or not run_b:
+        a, b = get_run(run_a), get_run(run_b)
+        if a is None or b is None:
             return [], None
-        cases = shared_cases(run_path(run_a), run_path(run_b))
+        cases = shared_case_ids(a, b)
         options = [{"label": c, "value": c} for c in cases]
         if selected_case in cases:
             return options, selected_case
@@ -195,56 +387,114 @@ def create_app(base_dir: str) -> Dash:
         return options, (cases[0] if cases else None)
 
     @app.callback(
+        Output("view-dropdown", "options"),
+        Output("view-dropdown", "value"),
+        Input("run-a-dropdown", "value"),
+        Input("run-b-dropdown", "value"),
+        State("view-dropdown", "value"),
+    )
+    def update_view_options(run_a, run_b, current):
+        a, b = get_run(run_a), get_run(run_b)
+        enabled = [
+            a is None or b is None or (v.supported_by(a) and v.supported_by(b))
+            for v in CASE_VIEWS
+        ]
+        options = _options(CASE_VIEWS, enabled, "not in both layouts")
+        return options, _keep_or_first_enabled(current, options)
+
+    @app.callback(
         Output("slice-slider-container", "style"),
         Output("slice-slider", "min"),
         Output("slice-slider", "max"),
         Output("slice-slider", "value"),
         Input("run-a-dropdown", "value"),
+        Input("run-b-dropdown", "value"),
         Input("case-dropdown", "value"),
         Input("view-dropdown", "value"),
+        State("slice-slider", "value"),
     )
-    def update_slice_slider(run_a, case_id, view_id):
+    def update_slice_slider(run_a, run_b, case_id, view_id, current):
+        hidden = ({"display": "none"}, 0, 1, 0)
         view = VIEWS_BY_ID.get(view_id)
-        if not view or not view.sliceable or not run_a or not case_id:
-            return {"display": "none"}, 0, 1, 0
+        if not view or not view.sliceable or view.volume_path is None or not case_id:
+            return hidden
 
-        count = nifti_slice_count(view.volume_path(run_path(run_a), case_id))
+        count = 0
+        for run in (get_run(run_a), get_run(run_b)):
+            if run is None:
+                continue
+            path = view.volume_path(run.case(case_id))
+            if path is not None:
+                count = nifti_slice_count(path)
+                if count > 0:
+                    break
         if count <= 0:
-            return {"display": "none"}, 0, 1, 0
-        return {"display": "block"}, 0, count - 1, count // 2
+            return hidden
+        value = (
+            current if isinstance(current, int) and 0 <= current < count else count // 2
+        )
+        return {"display": "flex"}, 0, count - 1, value
 
-    @app.callback(
+    # Switching runs happens in the browser: both images are already loaded,
+    # so the switch is instant and keeps the zoom/pan (see assets/viewer.js).
+    app.clientside_callback(
+        "function(_n, current) { return current === 'b' ? 'a' : 'b'; }",
         Output("toggle-run-store", "data"),
         Input("toggle-run-button", "n_clicks"),
         State("toggle-run-store", "data"),
         prevent_initial_call=True,
     )
-    def flip_toggle(_n_clicks, current):
-        return "b" if current == "a" else "a"
+
+    app.clientside_callback(
+        """
+        function(active, runA, runB) {
+            const showA = active !== 'b';
+            const on = {visibility: 'visible'}, off = {visibility: 'hidden'};
+            const shown = showA ? runA : runB;
+            return [
+                showA ? on : off,
+                showA ? off : on,
+                showA ? 'ab-seg ab-seg-a active' : 'ab-seg ab-seg-a',
+                showA ? 'ab-seg ab-seg-b' : 'ab-seg ab-seg-b active',
+                shown ? (showA ? 'A · ' : 'B · ') + shown : '',
+                showA ? 'viewer-badge-a' : 'viewer-badge-b',
+            ];
+        }
+        """,
+        Output("case-image-a", "style"),
+        Output("case-image-b", "style"),
+        Output("ab-seg-a", "className"),
+        Output("ab-seg-b", "className"),
+        Output("viewer-badge", "children"),
+        Output("viewer-badge", "className"),
+        Input("toggle-run-store", "data"),
+        Input("run-a-dropdown", "value"),
+        Input("run-b-dropdown", "value"),
+    )
 
     @app.callback(
-        Output("toggle-run-button", "children"),
-        Output("active-run-label", "children"),
-        Output("case-image-display", "src"),
+        Output("case-image-a", "src"),
+        Output("case-image-b", "src"),
         Input("run-a-dropdown", "value"),
         Input("run-b-dropdown", "value"),
         Input("case-dropdown", "value"),
         Input("view-dropdown", "value"),
         Input("slice-slider", "value"),
-        Input("toggle-run-store", "data"),
     )
-    def update_case_image(run_a, run_b, case_id, view_id, slice_index, active):
+    def update_case_images(run_a, run_b, case_id, view_id, slice_index):
         view = VIEWS_BY_ID.get(view_id)
-        active_run, other_run = (run_a, run_b) if active == "a" else (run_b, run_a)
+        if not view or not case_id:
+            return None, None
 
-        if not view or not run_a or not run_b or not case_id:
-            return "Toggle run", active_run or "", None
+        def render(run_name):
+            run = get_run(run_name)
+            if run is None:
+                return None
+            image = view.render(
+                run.case(case_id), slice_index if view.sliceable else None
+            )
+            return image_to_data_uri(image)
 
-        ctx = CaseContext(
-            run_path(active_run), case_id, slice_index if view.sliceable else None
-        )
-        image = image_to_data_uri(view.render(ctx))
-        button_label = f"Showing {active_run} (click for {other_run})"
-        return button_label, active_run, image
+        return render(run_a), render(run_b)
 
     return app

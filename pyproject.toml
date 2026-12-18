@@ -65,6 +65,7 @@ exclude = [
 
 
 [tool.setuptools.package-data]
+rncct_compare = ["assets/*"]
 ncct_utils = [
   "resources/scct_unsmooth_RAI_C.nii.gz",
   "resources/erodedmask_RAI_C.nii.gz",

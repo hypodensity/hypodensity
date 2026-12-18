@@ -1,74 +1,67 @@
 """Registry of case-level views: image/volume comparisons for one case.
 
-To add a new view: write a `render` function (CaseContext -> PIL.Image) and
-append a CaseView to CASE_VIEWS. Use `sliceable=True` for anything backed by
-a NIfTI volume so the slice slider appears; `sliceable=False` for
-pre-rendered PNGs.
+One view is generated per PNG or volume artifact in `artifacts.ARTIFACTS`;
+`_FIRST` sets which ones lead the dropdown. For a view that is not "one
+artifact, shown as is", write a `render(case, slice_index)` function and
+append a CaseView with the artifact keys it `requires`.
 """
 
-from rncct_compare.discovery import CaseContext, stage_dir
+from rncct_compare.artifacts import ARTIFACTS, Artifact, ArtifactKind
+from rncct_compare.layouts import Case
 from rncct_compare.registry import CaseView
-from rncct_compare.rendering import load_nifti_slice, load_png
+from rncct_compare.rendering import load_nifti_slice, message_image, read_png_bytes
+
+# shown first, in this order; the rest follow in pipeline order
+_FIRST = ["rncct_a", "rncct_b", "lesion_overlay", "pct_depression", "input_ct"]
 
 
-def _static_png(stage: str, filename: str):
-    def render(ctx: CaseContext):
-        path = stage_dir(ctx.run_path, ctx.case_id, stage) / filename
-        return load_png(path)
-
-    return render
+def _missing(case: Case, key: str):
+    return message_image(f"{key}\nnot found in\n{case.run.name}/{case.case_id}")
 
 
-def _nifti_slice(stage: str, filename: str):
-    def render(ctx: CaseContext):
-        path = stage_dir(ctx.run_path, ctx.case_id, stage) / filename
-        slice_index = ctx.slice_index if ctx.slice_index is not None else 0
-        return load_nifti_slice(path, slice_index)
+def _png_view(artifact: Artifact) -> CaseView:
+    def render(case: Case, _slice_index: int | None):
+        path = case.artifact(artifact.key)
+        return read_png_bytes(path) if path else _missing(case, artifact.key)
 
-    def volume_path(run_path: str, case_id: str):
-        return stage_dir(run_path, case_id, stage) / filename
+    return CaseView(
+        id=artifact.key,
+        label=artifact.label,
+        sliceable=False,
+        requires=(artifact.key,),
+        render=render,
+    )
 
-    return render, volume_path
+
+def _volume_view(artifact: Artifact) -> CaseView:
+    def render(case: Case, slice_index: int | None):
+        path = case.artifact(artifact.key)
+        if path is None:
+            return _missing(case, artifact.key)
+        return load_nifti_slice(path, slice_index or 0)
+
+    return CaseView(
+        id=artifact.key,
+        label=f"{artifact.label} (slice)",
+        sliceable=True,
+        requires=(artifact.key,),
+        render=render,
+        volume_path=lambda case: case.artifact(artifact.key),
+    )
 
 
-_pct_depression_render, _pct_depression_path = _nifti_slice(
-    "09_ratio", "pct_depression.nii.gz"
+def _view_for(artifact: Artifact) -> CaseView | None:
+    if artifact.kind is ArtifactKind.PNG:
+        return _png_view(artifact)
+    if artifact.kind is ArtifactKind.VOLUME:
+        return _volume_view(artifact)
+    return None  # transforms are not shown as images
+
+
+_ordered = sorted(
+    ARTIFACTS,
+    key=lambda a: _FIRST.index(a.key) if a.key in _FIRST else len(_FIRST),
 )
-_input_ct_render, _input_ct_path = _nifti_slice("00_import", "input_nifti.nii.gz")
-
-CASE_VIEWS: list[CaseView] = [
-    CaseView(
-        id="lesion_mask_overlay",
-        label="Lesion mask overlay",
-        sliceable=False,
-        render=_static_png("11_lesion_masks", "masks_RGB_overlay.png"),
-    ),
-    CaseView(
-        id="depression_rgb_a",
-        label="Depression map A",
-        sliceable=False,
-        render=_static_png("10_depression_rgb", "rNCCT_A.png"),
-    ),
-    CaseView(
-        id="depression_rgb_b",
-        label="Depression map B",
-        sliceable=False,
-        render=_static_png("10_depression_rgb", "rNCCT_B.png"),
-    ),
-    CaseView(
-        id="pct_depression_slice",
-        label="% depression volume (slice)",
-        sliceable=True,
-        render=_pct_depression_render,
-        volume_path=_pct_depression_path,
-    ),
-    CaseView(
-        id="input_ct_slice",
-        label="Input CT (slice)",
-        sliceable=True,
-        render=_input_ct_render,
-        volume_path=_input_ct_path,
-    ),
-]
+CASE_VIEWS: list[CaseView] = [v for a in _ordered if (v := _view_for(a)) is not None]
 
 VIEWS_BY_ID = {view.id: view for view in CASE_VIEWS}
