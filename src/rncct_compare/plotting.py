@@ -50,7 +50,7 @@ def default_scatter(
             y=values_b,
             mode="markers",
             marker=dict(
-                size=14,
+                size=18,
                 color=_ACCENT,
                 opacity=0.9,
                 line=dict(color=_SURFACE, width=1.5),
@@ -87,7 +87,9 @@ def default_scatter(
         paper_bgcolor=_SURFACE,
         plot_bgcolor=_SURFACE,
         font=dict(family=_FONT, color=_TEXT),
-        hoverlabel=dict(bgcolor="#222833", bordercolor=_GRID, font_color=_TEXT),
+        hoverlabel=dict(
+            bgcolor="#222833", bordercolor=_GRID, font=dict(color=_TEXT, size=16)
+        ),
         margin=dict(l=70, r=24, t=44, b=56),
         # left drag pans; the wheel zooms at the cursor (scrollZoom in app.py)
         dragmode="pan",

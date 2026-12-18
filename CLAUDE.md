@@ -26,39 +26,12 @@ flip-to-self (mirror) registration → CSF-aware masking → smoothing →
 - End-to-end (clean repo check → build → run → summarize): `scripts/perf_characterize.py`
 - Summary plot of two runs: `scripts.summarize_performance` (`--folder-a/--folder-b`)
 
-## Performance comparison web viewer (`src/rncct_compare/`), current focus
-Dash app comparing two `run_rncct` runs. Details in `src/rncct_compare/README.md`.
-
-- Launch: `uv run compare_rncct_runs` (default `--base-dir /mnt/NAS/DATABASES/RUNS`)
-  → http://127.0.0.1:8050 (`--host/--port/--debug`). Entry: `src/scripts/compare_runs.py`.
-- `--base-dir` must be the direct parent of run folders: discovery only looks one
-  level down (`<base>/<run>/<case>/processing_summary.json`). Runs live directly
-  in `/mnt/NAS/DATABASES/RUNS/<run>/`.
-- Two on-disk layouts, detected from files (never from version; versions on
-  disk are not chronological): **staged** (`<case>/00_import/ .. 11_lesion_masks/`,
-  summary has `elapsed_times`) and **flat** (older; files directly in `<case>/`,
-  no timings). Flat runs map only the PNGs verified to match a staged output
-  (see `FlatLayout`); flat volumes are not mapped. Lesion volumes work across both.
-- Every staged output has a named key in `artifacts.py`; `layouts.py` adapters
-  (`StagedLayout`, `FlatLayout`) map keys to files. `Run`/`Case`/`CaseSummary`
-  are what views and metrics use. Unsupported views/metrics are greyed out.
-- Extension rule: add outputs in `artifacts.py`, metrics in `metrics.py`, custom
-  views in `views.py`; never edit `app.py` for a new comparison and never build
-  paths in views. Details in `src/rncct_compare/README.md`.
-- Images are served only as data URIs from callbacks (no static file route, so no
-  path traversal surface). Keep it that way.
-- Look: dark theme in `assets/theme.css` (CSS variables; Dash 4 components are
-  themed via `--Dash-*` variables, not class overrides; local fonts only, no
-  downloads). Plot colours in `plotting.py` mirror those variables. Python
-  changes need a server restart; CSS/JS assets do not.
-- Case viewer: both runs' images are stacked in `#case-stage`; zoom/pan/Space
-  live in `assets/viewer.js` (keys caught in capture phase; Space ignored in text
-  fields and open dropdowns). The A/B switch is a clientside callback, so keep
-  it free of server round trips.
-- Tests: `test/unit/test_rncct_compare_layouts.py`. UI checked with Playwright
-  against system Chrome (`uv run --no-project --with playwright`, `channel="chrome"`);
-  not part of the test suite.
-- The NAS (`/mnt/NAS`) may not be mounted in every environment.
+## Performance comparison web viewer (`src/rncct_compare/`)
+Dash app comparing two `run_rncct` runs (aggregate scatter + A/B case viewer
+with zoom/pan, Space switches run, dark theme). Launch:
+`uv run compare_rncct_runs` → http://127.0.0.1:8050 (runs in `/mnt/NAS/DATABASES/RUNS`).
+Working context: `src/rncct_compare/CLAUDE.md`; user docs: `src/rncct_compare/README.md`.
+The NAS (`/mnt/NAS`) may not be mounted in every environment.
 
 ## Mirror registration config
 - `src/ncct_utils/resources/affine_param_map.txt` and `bspline_param_map.txt`,
