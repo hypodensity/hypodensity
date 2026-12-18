@@ -2,16 +2,21 @@ from dataclasses import dataclass
 import glob
 import os
 import re
+import shutil
 import subprocess
+import sys
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 import datargs
 from datargs import parse
 
 from ncct_utils._version import __version__
 
 
-# run the testcases in the currently activated virtual environment
+# Run the test cases either from a built wheel (installed into a throwaway venv)
+# or, if no wheel is given, with the run_rncct of the environment running this script.
 @dataclass
 class Config:
     test_case_folder: str = datargs.arg(
@@ -22,7 +27,10 @@ class Config:
     )
     version: Optional[str] = datargs.arg(
         default=None,
-        help="Optionally provide a version. Will default to the git tag if not provided.",
+        help=(
+            "Optionally provide a version. Defaults to the wheel's version with "
+            "--wheel, otherwise to the git tag."
+        ),
         metavar="str",
     )
     case_regex: Optional[str] = datargs.arg(
@@ -30,25 +38,86 @@ class Config:
         help="Optional regex filter for case IDs (or filenames) to run.",
         metavar="regex",
     )
+    wheel: Optional[str] = datargs.arg(
+        default=None,
+        help=(
+            "Path to a hypodensity wheel. It is installed into a temporary venv "
+            "and that venv's run_rncct is used instead of the current environment."
+        ),
+        metavar="path",
+    )
+
+
+def _venv_bin(venv_path: Path, name: str) -> Path:
+    if sys.platform == "win32":
+        return venv_path / "Scripts" / f"{name}.exe"
+    return venv_path / "bin" / name
+
+
+@contextmanager
+def wheel_environment(wheel_path: Path) -> Iterator[tuple[Path, str]]:
+    """Install the wheel into a temporary venv; yield (run_rncct path, version)."""
+    if not wheel_path.is_file():
+        raise FileNotFoundError(f"Wheel not found: {wheel_path}")
+    if shutil.which("uv") is None:
+        raise RuntimeError("uv is required to install the wheel but is not on PATH")
+
+    with tempfile.TemporaryDirectory(prefix="rncct_wheel_") as tmp_dir:
+        venv_path = Path(tmp_dir) / "venv"
+        venv_python = _venv_bin(venv_path, "python")
+        print(f"Installing {wheel_path.name} into {venv_path}")
+        subprocess.run(["uv", "venv", "--quiet", str(venv_path)], check=True)
+        subprocess.run(
+            ["uv", "pip", "install", "--python", str(venv_python), str(wheel_path)],
+            check=True,
+        )
+        version = subprocess.run(
+            [
+                str(venv_python),
+                "-c",
+                "import importlib.metadata as m; print(m.version('hypodensity'))",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        yield _venv_bin(venv_path, "run_rncct"), version
+
+
+def current_environment_run_rncct() -> Path:
+    """run_rncct installed alongside the interpreter running this script."""
+    candidate = _venv_bin(Path(sys.executable).parent.parent, "run_rncct")
+    if candidate.exists():
+        return candidate
+    found = shutil.which("run_rncct")
+    if found is None:
+        raise RuntimeError("run_rncct not found in the current environment")
+    return Path(found)
 
 
 def run(config: Config) -> None:
+    if config.wheel:
+        with wheel_environment(Path(config.wheel).resolve()) as (run_rncct, version):
+            _run_cases(config, run_rncct, config.version or version)
+    else:
+        _run_cases(
+            config, current_environment_run_rncct(), config.version or __version__
+        )
+
+
+def _run_cases(config: Config, run_rncct: Path, version: str) -> None:
     test_case_folder = Path(config.test_case_folder)
     output_folder_parent = Path(config.output_folder_parent)
-    version = config.version if config.version else __version__
     case_pattern = None
     if config.case_regex:
         case_pattern = re.compile(config.case_regex)
 
-    # version = subprocess.run(
-    #     ["run_rncct", "--version"], capture_output=True, text=True
-    # ).stdout.strip()
     test_case_ids = sorted(os.listdir(test_case_folder))
     if case_pattern is not None:
         test_case_ids = [cid for cid in test_case_ids if case_pattern.search(cid)]
 
     print(f"Running rNCCT on {len(test_case_ids)} test cases in version {version}")
-    # is this is source run or executable run, we can determine the venv path differently. For source run, we can get the venv path from the version of ncct package.
+    print(f"Using {run_rncct}")
 
     for case_id in test_case_ids:
         case_path = test_case_folder / case_id
@@ -66,7 +135,7 @@ def run(config: Config) -> None:
 
         subprocess.run(
             [
-                "run_rncct",
+                str(run_rncct),
                 "--input",
                 str(case_path),
                 "--output",
