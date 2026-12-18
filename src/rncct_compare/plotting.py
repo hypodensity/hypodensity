@@ -50,7 +50,7 @@ def default_scatter(
             y=values_b,
             mode="markers",
             marker=dict(
-                size=11,
+                size=14,
                 color=_ACCENT,
                 opacity=0.9,
                 line=dict(color=_SURFACE, width=1.5),
