@@ -1,31 +1,50 @@
-"""Registry of aggregate (cross-case) metrics extracted from
-processing_summary.json.
+"""Registry of aggregate (cross-case) metrics from processing_summary.json.
 
-To add a new metric: write an `extract` function (dict -> float | None,
-defensive against missing keys since older runs use different schemas) and
-append an AggregateMetric to AGGREGATE_METRICS.
+To add a new metric: write an `extract` function (CaseSummary -> float | None)
+and append an AggregateMetric to AGGREGATE_METRICS. Set `available` when only
+some runs can provide it, so the UI disables it for other run pairs.
 """
 
+from rncct_compare.layouts import CaseSummary, Run
 from rncct_compare.registry import AggregateMetric
+
+# stage keys in elapsed_times, in pipeline order
+TIMED_STAGES: list[tuple[str, str]] = [
+    ("import", "Import"),
+    ("standard_orientation", "Standard orientation"),
+    ("template_reg", "Template registration"),
+    ("brainmasking", "Brain masking"),
+    ("mirroring", "Mirroring"),
+    ("csf_seg_ipsi", "CSF seg (ipsi)"),
+    ("csf_seg_contra", "CSF seg (contra)"),
+    ("refine_csf_mask_ipsi", "Refine CSF mask (ipsi)"),
+    ("refine_csf_mask_contra", "Refine CSF mask (contra)"),
+    ("smooth_ipsi", "Smoothing (ipsi)"),
+    ("smooth_contra", "Smoothing (contra)"),
+]
 
 
 def _lesion_volume(threshold_key: str):
-    def extract(summary: dict) -> float | None:
-        return summary.get("lesion_volumes", {}).get(threshold_key)
+    def extract(summary: CaseSummary) -> float | None:
+        return summary.lesion_volumes.get(threshold_key)
 
     return extract
 
 
 def _elapsed_stage(stage: str):
-    def extract(summary: dict) -> float | None:
-        return summary.get("elapsed_times", {}).get(stage)
+    def extract(summary: CaseSummary) -> float | None:
+        return (summary.elapsed_times or {}).get(stage)
 
     return extract
 
 
-def _elapsed_total(summary: dict) -> float | None:
-    elapsed = summary.get("elapsed_times", {})
+def _elapsed_total(summary: CaseSummary) -> float | None:
+    elapsed = summary.elapsed_times
     return sum(elapsed.values()) if elapsed else None
+
+
+def _has_timings(run: Run) -> bool:
+    return run.has_timings
 
 
 AGGREGATE_METRICS: list[AggregateMetric] = [
@@ -43,17 +62,17 @@ AGGREGATE_METRICS: list[AggregateMetric] = [
         id="elapsed_total",
         label="Total elapsed time (s)",
         extract=_elapsed_total,
+        available=_has_timings,
     ),
-    AggregateMetric(
-        id="elapsed_mirroring",
-        label="Mirroring time (s)",
-        extract=_elapsed_stage("mirroring"),
-    ),
-    AggregateMetric(
-        id="elapsed_brainmasking",
-        label="Brainmasking time (s)",
-        extract=_elapsed_stage("brainmasking"),
-    ),
+    *[
+        AggregateMetric(
+            id=f"elapsed_{stage}",
+            label=f"{label} time (s)",
+            extract=_elapsed_stage(stage),
+            available=_has_timings,
+        )
+        for stage, label in TIMED_STAGES
+    ],
 ]
 
 METRICS_BY_ID = {metric.id: metric for metric in AGGREGATE_METRICS}

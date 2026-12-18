@@ -1,0 +1,78 @@
+/* Case viewer: two stacked images (run A / run B) in a zoom/pan viewport.
+   Behaviour lives in viewer.js; colours and fonts come from theme.css. */
+
+#case-viewport {
+  position: relative;
+  /* fill the window below header, tabs and toolbar */
+  height: calc(100vh - var(--header-h) - 190px);
+  min-height: 420px;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+#case-viewport.dragging {
+  cursor: grabbing;
+}
+
+#case-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+#case-stage img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+/* show real pixels once zoomed past 1:1 instead of blurring them */
+#case-stage.pixelated img {
+  image-rendering: pixelated;
+}
+
+#viewer-badge,
+#viewer-zoom {
+  position: absolute;
+  padding: 0.25rem 0.6rem;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  color: #fff;
+  font-family: var(--font-mono);
+  pointer-events: none;
+}
+
+#viewer-badge {
+  top: 0.6rem;
+  left: 0.6rem;
+  font-weight: 600;
+}
+
+#viewer-badge:empty {
+  display: none;
+}
+
+.viewer-badge-a {
+  background: color-mix(in srgb, var(--run-a) 88%, transparent);
+}
+
+.viewer-badge-b {
+  background: color-mix(in srgb, var(--run-b) 88%, transparent);
+}
+
+#viewer-zoom {
+  bottom: 0.6rem;
+  right: 0.6rem;
+  background: rgba(0, 0, 0, 0.6);
+}
