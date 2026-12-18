@@ -3,11 +3,12 @@
 #STEPS
 #1) DCM2VOLUME (GC corr and equidistant resampling)
 #2) Template2NCCT
-#3) Mask NCCT
+#3) ICV + CSF segmentation (monai_ncct network) in native
 #4) Estimation of flip2native linear XFM
 #5) Nonlin flip2self
-#6) CSF segmentation in native and flip
+#6) CSF segmentation (same network) in mirror
 #7) Ratio map generation
+#8) CSF asymmetry check (review aid)
 
 In order to estimate the flip to self xfm we need the origin and cosines for moving+fixed
 
@@ -19,15 +20,15 @@ from pathlib import Path
 
 import SimpleITK as sitk
 
-from ncct_utils import ncct_paths
+from ncct_utils import monai_seg, ncct_paths
 from ncct_utils.rncct_config import rNCCTConfig
 from ncct_utils.rNCCTfunctions import (
-    brainmasker_candidate,
     calc_ratio,
-    csf_seg,
+    csf_asymmetry_check,
     depression_map2rgb,
     flipped2self,
     import_input,
+    nn_segment,
     refine_csf_mask,
     smooth,
     standardize_input,
@@ -37,7 +38,6 @@ from ncct_utils.rNCCTfunctions import (
 )
 
 template_l = ncct_paths.scct_unsmooth
-erodemaskloc = ncct_paths.eroded_mask
 head_aura = ncct_paths.head_aura
 
 
@@ -57,6 +57,7 @@ def write_processing_summary(
     output_path: str,
     lesion_volumes: dict[str, float],
     elapsed_times: dict[str, float],
+    csf_check: dict | None = None,
 ) -> None:
     # write summary json file
     summary_file = os.path.join(output_path, "processing_summary.json")
@@ -73,6 +74,8 @@ def write_processing_summary(
         "thresholds": config.thresholds,
         "lesion_volumes": lesion_volumes,
         "elapsed_times": elapsed_times,
+        "segmentation_model": monai_seg.checkpoint_info(),
+        "csf_check": csf_check,
     }
     with open(summary_file, "w") as f:
         json.dump(summary_data, f, indent=4)
@@ -92,6 +95,7 @@ def process(config: rNCCTConfig) -> None:
         "ratio",
         "depression_rgb",
         "lesion_masks",
+        "csf_check",
     ]
     sd = {
         s: Path(config.output) / f"{indx:02d}_{s}" for indx, s in enumerate(stage_names)
@@ -130,11 +134,11 @@ def process(config: rNCCTConfig) -> None:
         registration_parameters_url=ncct_paths.template_registration_parameters,
     )
 
-    ipsi_brainmask, elapsed_times["brainmasking"] = brainmasker_candidate(
+    # ICV (brain mask) and ipsi CSF from one network pass on the native image
+    ipsi_brainmask, csf_ipsi_soft, elapsed_times["brainmasking"] = nn_segment(
         ncct_lps_centered,
-        t2n_xfm,
-        erodemaskloc,
-        outputfolder=sd["brainmasking"],
+        sd["brainmasking"],
+        prefix="ipsi_",
         cachemode=config.caching,
         debug=config.debug,
     )
@@ -151,17 +155,10 @@ def process(config: rNCCTConfig) -> None:
         debug=config.debug,
     )
 
-    csf_ipsi_soft, elapsed_times["csf_seg_ipsi"] = csf_seg(
-        ncct_lps_centered,
-        ipsi_brainmask,
-        sd["csf_seg"],
-        prefix="ipsi_",
-        cachemode=config.caching,
-    )
-
-    csf_mirror_soft, elapsed_times["csf_seg_contra"] = csf_seg(
+    # mirror CSF: the network on the registered mirror image; mirror ICV is the
+    # warped native ICV (mirror_brainmask, from flipped2self)
+    _, csf_mirror_soft, elapsed_times["csf_seg_contra"] = nn_segment(
         mirror_brain,
-        mirror_brainmask,
         sd["csf_seg"],
         prefix="mirror_",
         cachemode=config.caching,
@@ -244,4 +241,22 @@ def process(config: rNCCTConfig) -> None:
         background_min_max=(0, 60),
     )
 
-    write_processing_summary(config, output_path, lesion_volumes, elapsed_times)
+    csf_check, elapsed_times["csf_check"] = csf_asymmetry_check(
+        ncct=ncct_lps_centered,
+        ipsi_icv=ipsi_brainmask,
+        csf_ipsi_soft=csf_ipsi_soft,
+        csf_mirror_soft=csf_mirror_soft,
+        mirror_smooth=mirror_smooth,
+        lesion_volumes=lesion_volumes,
+        outputfolder=sd["csf_check"],
+        thresholds=config.get_thresholds(),
+        valid_value_range=(0, config.max_accept_HU),
+        std1=config.xy_std,
+        std2=config.z_std,
+        cachemode=config.caching,
+        debug=config.debug,
+    )
+
+    write_processing_summary(
+        config, output_path, lesion_volumes, elapsed_times, csf_check
+    )

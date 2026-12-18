@@ -17,6 +17,7 @@ STAGE_DIRS = [
     "09_ratio",
     "10_depression_rgb",
     "11_lesion_masks",
+    "12_csf_check",
 ]
 
 KEY_FILES = [
@@ -26,10 +27,10 @@ KEY_FILES = [
     "01_standard_orientation/input_lps_centered.nii.gz",
     "03_template_reg/N2T.txt",
     "03_template_reg/T2N.txt",
-    "04_brainmasking/refined_bmask.nii.gz",
+    "04_brainmasking/ipsi_icv_mask.nii.gz",
+    "04_brainmasking/ipsi_csf_prob.nii.gz",
     "05_mirroring/flipped_brain.nii",
-    "06_csf_seg/ipsi_csfsegmentation.nii.gz",
-    "06_csf_seg/mirror_csfsegmentation.nii.gz",
+    "06_csf_seg/mirror_csf_prob.nii.gz",
     "07_refine_csf_mask/ipsi_refined_tissue_mask.nii.gz",
     "07_refine_csf_mask/mirror_refined_tissue_mask.nii.gz",
     "08_smooth/ipsi_smoothed.nii.gz",
@@ -37,6 +38,8 @@ KEY_FILES = [
     "09_ratio/pct_depression.nii.gz",
     "10_depression_rgb/rncct_rgb.nii",
     "11_lesion_masks/masks_RGB_overlay.png",
+    "12_csf_check/csf_check.json",
+    "12_csf_check/one_sided_csf.nii.gz",
 ]
 
 
@@ -116,7 +119,14 @@ def test_summary_json_structure(pipeline_output: Path) -> None:
     summary_path = pipeline_output / "processing_summary.json"
     data = json.loads(summary_path.read_text())
 
-    for key in ("input", "output", "lesion_volumes", "elapsed_times"):
+    for key in (
+        "input",
+        "output",
+        "lesion_volumes",
+        "elapsed_times",
+        "segmentation_model",
+        "csf_check",
+    ):
         assert key in data, f"Missing key in summary: {key}"
 
 

@@ -5,7 +5,7 @@ Layout adapters (`layouts.py`) map these keys to files on disk; views and
 metrics only ever refer to keys, never to paths.
 
 `staged_path` is the file's location relative to the case folder in the
-staged layout (`00_import/` .. `11_lesion_masks/`). Older layouts map a
+staged layout (`00_import/` .. `12_csf_check/`). Older layouts map a
 subset of keys in their adapter.
 """
 
@@ -107,6 +107,13 @@ ARTIFACTS: list[Artifact] = [
         "Brain mask: refined mask",
         "04_brainmasking/refined_mask.nii",
     ),
+    # 04 ICV + CSF network on the native image (replaced the level-set masker)
+    _vol("icv_mask_ipsi", "ICV mask: ipsi", "04_brainmasking/ipsi_icv_mask.nii.gz"),
+    _vol("icv_prob_ipsi", "ICV prob: ipsi", "04_brainmasking/ipsi_icv_prob.nii.gz"),
+    _vol("csf_prob_ipsi", "CSF prob: ipsi", "04_brainmasking/ipsi_csf_prob.nii.gz"),
+    _png("nn_seg_ipsi_ncct", "NN seg ipsi: NCCT", "04_brainmasking/ipsi_A_ncct.png"),
+    _png("nn_seg_ipsi_icv", "NN seg ipsi: ICV", "04_brainmasking/ipsi_B_icv.png"),
+    _png("nn_seg_ipsi_csf", "NN seg ipsi: CSF", "04_brainmasking/ipsi_C_csf.png"),
     # 05 mirroring
     _png("mirror_self", "Mirroring: self", "05_mirroring/A_flipped2self_self.png"),
     _png(
@@ -163,6 +170,12 @@ ARTIFACTS: list[Artifact] = [
     ),
     _png("csf_mask_mirror_a", "CSF mask: mirror A", "06_csf_seg/mirror_A_csfmask.png"),
     _png("csf_mask_mirror_b", "CSF mask: mirror B", "06_csf_seg/mirror_B_csfmask.png"),
+    # 06 CSF network on the mirror image (replaced the level-set masker)
+    _vol("csf_prob_mirror", "CSF prob: mirror", "06_csf_seg/mirror_csf_prob.nii.gz"),
+    _vol("icv_prob_mirror", "ICV prob: mirror", "06_csf_seg/mirror_icv_prob.nii.gz"),
+    _png("nn_seg_mirror_ncct", "NN seg mirror: NCCT", "06_csf_seg/mirror_A_ncct.png"),
+    _png("nn_seg_mirror_icv", "NN seg mirror: ICV", "06_csf_seg/mirror_B_icv.png"),
+    _png("nn_seg_mirror_csf", "NN seg mirror: CSF", "06_csf_seg/mirror_C_csf.png"),
     # 07 refine CSF mask
     _vol(
         "tissue_mask_ipsi",
@@ -230,6 +243,18 @@ ARTIFACTS: list[Artifact] = [
     # 11 lesion masks
     _png(
         "lesion_overlay", "Lesion mask overlay", "11_lesion_masks/masks_RGB_overlay.png"
+    ),
+    # 12 CSF asymmetry check (review aid)
+    _vol("one_sided_csf", "One-sided CSF", "12_csf_check/one_sided_csf.nii.gz"),
+    _png(
+        "one_sided_csf_overlay",
+        "One-sided CSF overlay",
+        "12_csf_check/A_one_sided_csf.png",
+    ),
+    _vol(
+        "pct_depression_no_one_sided_csf",
+        "% depression, one-sided CSF kept",
+        "12_csf_check/pct_depression.nii.gz",
     ),
 ]
 

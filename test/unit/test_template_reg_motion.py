@@ -13,7 +13,7 @@ import pytest
 from fixtures.sim_lesion import simcases
 from ncct_utils import ncct_paths
 from ncct_utils.rNCCTfunctions import (
-    brainmasker_candidate,
+    nn_segment,
     template_reg,
 )
 from dicomutils.imageutils import sitk2montage
@@ -124,14 +124,11 @@ def test_template_space_registration_sweep(
         )
 
         # create a brainmask so that we can generate points which we will use for our metric calculation
-        ipsi_brainmask, _ = brainmasker_candidate(
+        ipsi_brainmask, _, _ = nn_segment(
             symmetric_image,
-            t2n,
-            ncct_paths.eroded_mask,
             outputfolder=MASK_PATH,
             cachemode=False,
-            debug=np.True_,
-            iterations=250,
+            debug=True,
         )
 
         # the the physical points in sim space - input component to the tests

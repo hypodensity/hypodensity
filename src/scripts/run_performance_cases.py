@@ -33,6 +33,14 @@ class Config:
         ),
         metavar="str",
     )
+    label: Optional[str] = datargs.arg(
+        default=None,
+        help=(
+            "Optional label prefixed to the version in the run folder name: "
+            "<label>_<version>. The comparison viewer still reads the version."
+        ),
+        metavar="str",
+    )
     case_regex: Optional[str] = datargs.arg(
         default=None,
         help="Optional regex filter for case IDs (or filenames) to run.",
@@ -95,14 +103,18 @@ def current_environment_run_rncct() -> Path:
     return Path(found)
 
 
+def run_folder_name(version: str, label: str | None) -> str:
+    return f"{label}_{version}" if label else version
+
+
 def run(config: Config) -> None:
     if config.wheel:
         with wheel_environment(Path(config.wheel).resolve()) as (run_rncct, version):
-            _run_cases(config, run_rncct, config.version or version)
+            name = run_folder_name(config.version or version, config.label)
+            _run_cases(config, run_rncct, name)
     else:
-        _run_cases(
-            config, current_environment_run_rncct(), config.version or __version__
-        )
+        name = run_folder_name(config.version or __version__, config.label)
+        _run_cases(config, current_environment_run_rncct(), name)
 
 
 def _run_cases(config: Config, run_rncct: Path, version: str) -> None:
