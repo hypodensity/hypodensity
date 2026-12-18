@@ -56,9 +56,9 @@ def default_scatter(
                 line=dict(color=_SURFACE, width=1.5),
             ),
             text=case_ids,
+            # short labels; the axis titles name the runs
             hovertemplate=(
-                f"<b>case %{{text}}</b><br>A {run_a_name}: %{{x:.3f}}"
-                f"<br>B {run_b_name}: %{{y:.3f}}<extra></extra>"
+                "<b>case %{text}</b><br>x: %{x:.3f}<br>y: %{y:.3f}<extra></extra>"
             ),
             name="cases",
         )

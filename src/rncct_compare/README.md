@@ -25,7 +25,7 @@ a run.
 - **Aggregate tab**: pick a metric, see a scatter of that metric across every
   case shared by both runs (identity line included; both axes share one range).
   Drag pans, the scroll wheel zooms at the cursor, double-click resets; hover
-  shows the case and both runs' values. Click a point to jump to that case's
+  shows the case and its x / y values (the axis titles name the runs). Click a point to jump to that case's
   detail view.
 - **Case detail tab**: pick a case and a view; volume views get a slice
   slider. Run A and Run B are both loaded and stacked; switching between them
