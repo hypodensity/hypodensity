@@ -51,6 +51,10 @@ The NAS (`/mnt/NAS`) may not be mounted in every environment.
 ## Mirror registration config
 - `src/ncct_utils/resources/affine_param_map.txt` and `bspline_param_map.txt`,
   used by `flipped2self` in `src/ncct_utils/rNCCTfunctions.py`.
+- Affine + B-spline run on a crop: ICV bounding box + 20 mm, symmetric in x about
+  the array centre so one box crops native and flipped (`mirror_crop_box`, box in
+  `05_mirroring/mirror_crop.json`). The affine and B-spline maps are reset to the
+  full native grid before resampling; outside the box the mirror is affine only.
 - Code overrides: a midline-derived initial affine is prepended; after
   registration the B-spline map's `FinalBSplineInterpolationOrder` is forced to 0.
 - Known issue: `flip_to_self_affine.txt` is written from

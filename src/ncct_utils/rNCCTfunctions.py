@@ -1147,6 +1147,37 @@ def init_affine_transform_from_template_reg(
     return affine_xfm_map
 
 
+MIRROR_CROP_MARGIN_MM = 20.0  # margin around the ICV for the mirror registration
+
+
+def mirror_crop_box(
+    brainmask: sitk.Image, margin_mm: float = MIRROR_CROP_MARGIN_MM
+) -> tuple[list[int], list[int]]:
+    """
+    Crop box (sitk index, size; x, y, z) for the mirror registration: bounding box of
+    the brain mask plus margin_mm, made symmetric in x about the array centre so that
+    the box is its own mirror under the left-right array flip (np.flip(arr, axis=2)).
+    The same box then crops both the native and the flipped image.
+    """
+    arr = sitk.GetArrayFromImage(brainmask) > 0
+    if not arr.any():
+        raise ValueError("mirror_crop_box: empty brain mask")
+    size = list(brainmask.GetSize())  # x, y, z
+    spacing = brainmask.GetSpacing()
+    lo, hi = [], []
+    for dim, arr_axis in enumerate((2, 1, 0)):
+        other = tuple(a for a in range(3) if a != arr_axis)
+        nz = np.flatnonzero(arr.any(axis=other))
+        m = int(np.ceil(margin_mm / spacing[dim]))
+        lo.append(max(int(nz[0]) - m, 0))
+        hi.append(min(int(nz[-1]) + m, size[dim] - 1))
+    # x symmetric about the array centre: union of the box and its flip
+    lo_x, hi_x = lo[0], hi[0]
+    lo[0] = min(lo_x, size[0] - 1 - hi_x)
+    hi[0] = max(hi_x, size[0] - 1 - lo_x)
+    return lo, [h - lo_ + 1 for lo_, h in zip(lo, hi, strict=True)]
+
+
 def flipped2self(
     origncct: sitk.Image,
     ipsi_brainmask: sitk.Image,
@@ -1222,18 +1253,41 @@ def flipped2self(
     transformparameters_bspline = itk.ParameterObject.New()
     transformparameters_bspline.ReadParameterFile(ncct_paths.bspline_param_map)
 
+    # register on a crop around the ICV (registration time scales with FOV); the box
+    # is symmetric under the flip, so it crops the fixed and the moving image alike
+    crop_index, crop_size = mirror_crop_box(ipsi_brainmask)
+    ncct_crop = sitk.RegionOfInterest(ncct, crop_size, crop_index)
+    ncct_flipped_crop = sitk.RegionOfInterest(ncct_flipped_img, crop_size, crop_index)
+    with open(outputfolder / "mirror_crop.json", "w") as f:
+        json.dump(
+            {
+                "margin_mm": MIRROR_CROP_MARGIN_MM,
+                "index_xyz": crop_index,
+                "size_xyz": crop_size,
+                "full_size_xyz": list(ncct.GetSize()),
+            },
+            f,
+            indent=4,
+        )
+
     retdict = sutl.affine_nonlin(
-        ncct_flipped_img,
-        ncct,
+        ncct_flipped_crop,
+        ncct_crop,
         initial_xfm=initial_affine_map,
         transformparameters_affine=transformparameters_affine,
         transformparameters_bspline=transformparameters_bspline,
     )
     flip_to_self = retdict["xfmmaps"]
 
+    # elastix wrote the cropped grid into the maps; resample on the full native grid
+    # (outside the crop the B-spline adds no displacement: init + affine only)
     init_map = flip_to_self.GetParameterMap(0)
-    affine_map = flip_to_self.GetParameterMap(1)
-    nlin_map = flip_to_self.GetParameterMap(2)
+    affine_map = sutl.set_resampling_grid_on_transform(
+        flip_to_self.GetParameterMap(1), origncct
+    )
+    nlin_map = sutl.set_resampling_grid_on_transform(
+        flip_to_self.GetParameterMap(2), origncct
+    )
     nlin_map["FinalBSplineInterpolationOrder"] = ["0"]
 
     full_mirror = itk.ParameterObject.New()
