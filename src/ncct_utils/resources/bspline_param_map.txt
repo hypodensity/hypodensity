@@ -1,4 +1,5 @@
 (AutomaticParameterEstimation "true")
+(ASGDParameterEstimationMethod "DisplacementDistribution")
 (CheckNumberOfSamples "true")
 (DefaultPixelValue 0)
 (FinalBSplineInterpolationOrder 3)
