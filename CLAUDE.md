@@ -5,7 +5,7 @@ Context for Claude Code sessions in this repo. Keep it short and current.
 ## Project
 `hypodensity`: NCCT hypodensity quantification relative to the contralateral
 mirror region (stroke). Pipeline: input → template registration → brain mask →
-flip-to-self (mirror) registration → CSF-aware masking → smoothing →
+flip-to-self (mirror) registration → CSF-aware masking (ICV + CSF network) → smoothing →
 % HU depression map → lesion volumes. See README.md.
 
 - Packages live in `src/` (`ncct_utils`, `regutils`, `dicomutils`, `scripts`,
@@ -22,7 +22,10 @@ flip-to-self (mirror) registration → CSF-aware masking → smoothing →
   - `--wheel` installs the wheel into a temp uv venv and uses its `run_rncct`;
     output folder = wheel version. Without `--wheel`, uses the `run_rncct`
     next to the current interpreter. Always passes `--caching --debug`.
-  - Existing case output folders are skipped (resumable).
+  - `--label <name>` names the run folder `<name>_<version>`.
+  - The wheel's venv is pinned to this checkout's `uv.lock` (unpinned, torch
+    upgrades broke monai). Cases with a `processing_summary.json` are skipped
+    (resumable); failed cases are re-run and make the script exit non-zero.
 - End-to-end (clean repo check → build → run → summarize): `scripts/perf_characterize.py`
 - Summary plot of two runs: `scripts.summarize_performance` (`--folder-a/--folder-b`)
 
@@ -32,6 +35,18 @@ with zoom/pan, Space switches run, dark theme). Launch:
 `uv run compare_rncct_runs` → http://127.0.0.1:8050 (runs in `/mnt/NAS/DATABASES/RUNS`).
 Working context: `src/rncct_compare/CLAUDE.md`; user docs: `src/rncct_compare/README.md`.
 The NAS (`/mnt/NAS`) may not be mounted in every environment.
+
+## ICV + CSF network (`src/ncct_utils/monai_seg.py`)
+- 2.5D MONAI UNet trained in `~/CODE/monai_ncct` (`ncct_seg`); checkpoint in
+  `resources/ncct_seg_finished_v6.pt` (path + source run in `ncct_paths.py`).
+  Inference is re-implemented here; it must match `ncct_seg` STAGE 2/6.
+  `test/unit/test_monai_seg.py` checks parity against `ncct_seg` (needs that repo).
+- Checkpoints must be LPS-oriented; input must have identity direction (`ncct_lps_centered`).
+- Native image → ICV (brain mask) + ipsi CSF (`04_brainmasking`); mirror image →
+  mirror CSF (`06_csf_seg`); mirror ICV = native ICV warped by `flipped2self`.
+  Tissue = ICV and CSF prob < 0.25. No erosion.
+- `12_csf_check`: one-sided CSF (review aid for infarct labelled as CSF), written
+  to `processing_summary.json["csf_check"]`; changes no pipeline output.
 
 ## Mirror registration config
 - `src/ncct_utils/resources/affine_param_map.txt` and `bspline_param_map.txt`,

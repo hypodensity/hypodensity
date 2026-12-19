@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import glob
+import json
 import os
 import shutil
 import tempfile
@@ -16,6 +17,7 @@ import pydicom
 import SimpleITK as sitk
 from matplotlib import cm
 from PIL import ImageDraw, ImageFont
+from scipy import ndimage
 from scipy.signal import convolve
 from scipy.signal.windows import gaussian
 
@@ -23,14 +25,13 @@ import dicomutils.imageutils as imageutils
 import regutils.simpleelastix_utils as sutl
 from dicomutils.dicomutils import DicomSeries, sitk2generic_ct, dicomscan
 from dicomutils.imageutils import sitk2montage
-from ncct_utils.csf_segmentation_pytorch import csf_seg as csf_seg_pytorch
 
 
 mpl.use("Agg")
 from matplotlib import pyplot as plt
 from PIL import Image
 
-from . import ncct_paths
+from . import monai_seg, ncct_paths
 
 BYPASSED_MSG = "Bypassed.."
 debug: bool = True
@@ -403,38 +404,6 @@ def refine_csf_mask(
     return brainmask_no_hyperintensity_or_csf_img, (
         datetime.datetime.now() - start_time
     ).total_seconds()
-
-
-def refine_mask(bmask, ncct, outputfolder, cachemode=False, fname=None):
-    del ncct
-    uchar3d_type = itk.Image[itk.UC, 3]
-
-    if fname is None:
-        target = outputfolder / "refined_bmask.nii.gz"
-    else:
-        target = outputfolder / fname
-    if cachemode and target.exists():
-        return sitk.ReadImage(str(target))
-
-    bmask_itk = sutl.sitk2itk(bmask)
-    # performs a 2 px in-plane erosion
-    setype = itk.FlatStructuringElement[3]
-    erode_type = itk.BinaryErodeImageFilter[uchar3d_type, uchar3d_type, setype]
-    erode_filter = erode_type.New()
-    ball = setype.Ball(3)
-    rad = ball.GetRadius()
-    rad[2] = 0
-    ball.SetRadius(rad)
-    erode_filter.SetKernel(ball)
-    erode_filter.SetInput(bmask_itk)
-    erode_filter.SetErodeValue(1)
-    erode_filter.Update()
-    tmpimg = erode_filter.GetOutput()
-    bmask_sitk1 = sutl.itk2sitk(tmpimg)
-
-    sitk.WriteImage(bmask_sitk1, str(target))
-
-    return bmask_sitk1
 
 
 def rescale_depression_map(
@@ -1343,316 +1312,197 @@ def flipped2self(
     )
 
 
-# def brainmasker(origncct,template_l,T2Nxfm,erodemaskloc,outputfolder,prefix='',cachemode=False,dbg=None,  b = 100,a = -5,cs = 0.3,ps = 1.0):
-#     '''
-
-#     :param origncct:
-#     :param template_l:
-#     :param T2Nxfm:
-#     :param erodemaskloc:
-#     :param outputfolder:
-#     :param prefix:
-#     :param cachemode:
-#     :return:
-#     '''
-#     # The above should be considered the initial affine starting point
-
-#     # Now brain mask (or simply remove head-holder) and then run the non-linear reg
-
-#     if cachemode and os.path.exists(target):
+CSF_EXCLUSION_THRESHOLD = (
+    0.25  # tissue = ICV and CSF probability below this (refine_csf_mask)
+)
 
 
-#     # smooth the eroded mask to give it a ramp (required by distance filter)
-
-#     sitk2montage(sitkimg=origncct, opname=os.path.join(outputfolder,f"{prefix}noteroded.png"), value_range=(0, 60),
-#                       maskovl=sitk.GetArrayFromImage(eroded_mask_native), mask_mix=(0, 255, 0))
-
-
-#     itkmask = level_set_brainmask(rectamploc, outputfolder + '/{}erodedtmp.nii'.format(prefix), cid="johndoe",
-#                                                     PS=ps,dbg=outputfolder)  # H5::DataSpaceIException, not when run outside of pycharm
-
-
-#     sitk2montage(sitkimg=origncct, opname= os.path.join(outputfolder,f"{prefix}brainmaskedA.png"), value_range=(0, 60),
-#                       mask_mix=[0, 255, 0])
-
-#     sitk2montage(sitkimg=origncct, opname=os.path.join(outputfolder,f"{prefix}brainmaskedB.png"), value_range=(0, 60),
-#                       maskovl=sitk.GetArrayFromImage(refined_mask), mask_mix=[0, 255, 0])
-
-
-def brainmasker_candidate(
-    origncct: sitk.Image,
-    t2n_xfm: itk.elxParameterObjectPython.elastixParameterObject,
-    erodemaskloc: str,
-    outputfolder: Path,
-    cachemode: bool = False,
-    debug: bool = False,
-    b=100,
-    a=-5,
-    cs=0.3,
-    ps=1.0,
-    iterations: int = 250,
-) -> tuple[sitk.Image, float]:
-    """
-    :param origncct:
-    :param t2n_xfm:
-    :param erodemaskloc:
-    :param outputfolder:
-    :param cachemode:
-    :param debug:
-    :param b: sigmoid beta parameter for level set brainmasking
-    :param a: sigmoid alpha parameter for level set brainmasking
-    :param cs: curvature scaling parameter for level set brainmasking
-    :param ps: propagation scaling parameter for level set brainmasking
-    :return: refined brain mask as a SimpleITK image
-    """
-    start_time = datetime.datetime.now()
-
-    target = outputfolder / "refined_mask.nii"
-    if cachemode and target.exists():
-        refined_mask = sitk.ReadImage(str(target))
-        return refined_mask, -1
-
-    # create speed image from level set.
-    ncct_arr = sitk.GetArrayFromImage(origncct).astype(np.float32)
-    negative_values = ncct_arr[ncct_arr < 0]
-    ncct_arr[ncct_arr < 0] = -10.0 * negative_values
-
-    rectamp = sutl.arr2img(ncct_arr, origncct)
-
-    direct_sitk = sitk.ReadImage(erodemaskloc)
-
-    eroded_mask_native_itk = sutl.itk_resample(
-        sutl.sitk2itk(direct_sitk, dtype=np.float32), t2n_xfm
-    )
-    eroded_mask_native = sutl.itk2sitk(eroded_mask_native_itk)
-    # smooth the eroded mask to give it a ramp (required by distance filter)
-    eroded_mask_native = sitk.DiscreteGaussian(eroded_mask_native, [1.0, 1.0, 1.0], 1)
-
-    itkmask = level_set_brainmask(
-        sutl.sitk2itk(rectamp),
-        sutl.sitk2itk(eroded_mask_native),
-        sigmoid_alpha=a,
-        sigmoid_beta=b,
-        use_gradient=False,
-        curvature_scaling=cs,
-        propagation_scaling=ps,
-        outputfolder=outputfolder,
-        debug=debug,
-        iterations=iterations,
-    )
-    bmask_sitk = sutl.itk2sitk(itkmask)
-
-    refined_mask = refine_mask(bmask_sitk, origncct, outputfolder, cachemode=cachemode)
-
-    if debug:
-        sitk2montage(
-            sitkimg=origncct,
-            opname=str(outputfolder / "A_eroded_start.png"),
-            value_range=(0, 60),
-            maskovl=sitk.GetArrayFromImage(eroded_mask_native),
-            mask_mix=(0, 255, 0),
-        )
-
-        sitk2montage(
-            sitkimg=origncct,
-            opname=str(outputfolder / "B_brainmaskedA.png"),
-            value_range=(0, 60),
-            mask_mix=(0, 255, 0),
-        )
-
-        sitk2montage(
-            sitkimg=origncct,
-            opname=str(outputfolder / "C_brainmaskedB.png"),
-            value_range=(0, 60),
-            maskovl=sitk.GetArrayFromImage(refined_mask),
-            mask_mix=(0, 255, 0),
-        )
-
-    sitk.WriteImage(refined_mask, str(target))
-
-    return refined_mask, (datetime.datetime.now() - start_time).total_seconds()
-
-
-def csf_seg(
+def nn_segment(
     img: sitk.Image,
-    mask: sitk.Image,
     outputfolder: Path,
     prefix: str = "",
     cachemode: bool = False,
     debug: bool = False,
-) -> tuple[sitk.Image, float]:
+) -> tuple[sitk.Image, sitk.Image, float]:
+    """ICV mask and soft CSF probability from the monai_ncct network (monai_seg).
+
+    Writes {prefix}icv_mask, {prefix}icv_prob and {prefix}csf_prob (.nii.gz).
+    -> (icv mask uint8, CSF probability float32, elapsed seconds)
+    """
     start_time = datetime.datetime.now()
-    target = outputfolder / f"{prefix}csfsegmentation.nii.gz"
-    print("CSF segmenting {}".format(prefix))
+    targets = {
+        key: outputfolder / f"{prefix}{key}.nii.gz"
+        for key in ("icv_mask", "icv_prob", "csf_prob")
+    }
+    print(f"ICV + CSF segmentation {prefix}")
+    if cachemode and all(t.exists() for t in targets.values()):
+        print(BYPASSED_MSG)
+        return (
+            sitk.ReadImage(str(targets["icv_mask"])),
+            sitk.ReadImage(str(targets["csf_prob"])),
+            -1,
+        )
+
+    seg = monai_seg.segment(img)
+    sitk.WriteImage(seg["icv"], str(targets["icv_mask"]))
+    sitk.WriteImage(seg["icv_prob"], str(targets["icv_prob"]))
+    sitk.WriteImage(seg["csf_prob"], str(targets["csf_prob"]))
+
+    if debug:
+        sitk2montage(
+            sitkimg=img,
+            opname=str(outputfolder / f"{prefix}A_ncct.png"),
+            value_range=(0, 60),
+        )
+        sitk2montage(
+            sitkimg=img,
+            opname=str(outputfolder / f"{prefix}B_icv.png"),
+            value_range=(0, 60),
+            maskovl=sitk.GetArrayFromImage(seg["icv"]),
+            mask_mix=(0, 255, 0),
+        )
+        sitk2montage(
+            sitkimg=img,
+            opname=str(outputfolder / f"{prefix}C_csf.png"),
+            value_range=(0, 60),
+            maskovl=(
+                sitk.GetArrayFromImage(seg["csf_prob"]) >= CSF_EXCLUSION_THRESHOLD
+            ).astype(np.uint8),
+        )
+
+    return (
+        seg["icv"],
+        seg["csf_prob"],
+        (datetime.datetime.now() - start_time).total_seconds(),
+    )
+
+
+# CSF asymmetry check: thin sulcal CSF does not line up exactly after mirror
+# registration, so mirror CSF counts within this in-plane distance, and only
+# one-sided clusters of at least this volume are kept.
+CSF_CHECK_TOLERANCE_MM = 3.0
+CSF_CHECK_MIN_CLUSTER_ML = 0.5
+
+
+def one_sided_csf(
+    icv: np.ndarray,
+    csf_ipsi: np.ndarray,
+    csf_mirror: np.ndarray,
+    spacing: tuple[float, float, float],
+    tolerance_mm: float = CSF_CHECK_TOLERANCE_MM,
+    min_cluster_ml: float = CSF_CHECK_MIN_CLUSTER_ML,
+) -> np.ndarray:
+    """Boolean (z, y, x): ipsi CSF inside the ICV with no mirror CSF within
+    tolerance_mm in-plane, in 3D-connected clusters of at least min_cluster_ml."""
+    r = int(round(tolerance_mm / spacing[0]))
+    if r > 0:
+        yy, xx = np.ogrid[-r : r + 1, -r : r + 1]
+        disk = (xx**2 + yy**2 <= r * r)[None]
+        csf_mirror = ndimage.binary_dilation(csf_mirror, structure=disk)
+    candidate = icv & csf_ipsi & ~csf_mirror
+    labels, n = ndimage.label(candidate)
+    if n == 0:
+        return candidate
+    voxel_ml = float(np.prod(spacing)) / 1000.0
+    sizes = ndimage.sum(candidate, labels, index=np.arange(1, n + 1)) * voxel_ml
+    keep = np.flatnonzero(sizes >= min_cluster_ml) + 1
+    return np.isin(labels, keep)
+
+
+def csf_asymmetry_check(
+    ncct: sitk.Image,
+    ipsi_icv: sitk.Image,
+    csf_ipsi_soft: sitk.Image,
+    csf_mirror_soft: sitk.Image,
+    mirror_smooth: sitk.Image,
+    lesion_volumes: dict[str, float],
+    outputfolder: Path,
+    thresholds: list[float],
+    valid_value_range: tuple[float, float],
+    std1: float,
+    std2: float,
+    cachemode: bool = False,
+    debug: bool = False,
+) -> tuple[dict, float]:
+    """Flag possible infarct labelled as CSF. Review aid only: changes no output.
+
+    One-sided CSF (see one_sided_csf) = ipsi CSF with no mirror CSF nearby, in
+    clusters large enough to be more than registration mismatch. Reports its
+    volume and HU, and the lesion volume per threshold that excluding it removed:
+    the one-sided CSF is put back into the ipsi tissue mask, which is re-smoothed
+    and re-thresholded (the mirror side is unchanged). Arrays share ncct's grid.
+    """
+    start_time = datetime.datetime.now()
+    target = outputfolder / "csf_check.json"
+    print("CSF asymmetry check")
     if cachemode and target.exists():
         print(BYPASSED_MSG)
-        return sitk.ReadImage(str(target)), -1
+        with open(target) as f:
+            return json.load(f), -1
 
-    predmat_img = csf_seg_pytorch(img=img, mask=mask)
+    ncct_arr = sitk.GetArrayFromImage(ncct)
+    icv = sitk.GetArrayFromImage(ipsi_icv) > 0
+    csf_ipsi = sitk.GetArrayFromImage(csf_ipsi_soft) >= CSF_EXCLUSION_THRESHOLD
+    csf_mirror = sitk.GetArrayFromImage(csf_mirror_soft) >= CSF_EXCLUSION_THRESHOLD
+
+    one_sided = one_sided_csf(icv, csf_ipsi, csf_mirror, ncct.GetSpacing())
+    voxel_ml = float(np.prod(ncct.GetSpacing())) / 1000.0
+    one_sided_hu = ncct_arr[one_sided]
+
+    # ipsi tissue with the one-sided CSF counted as tissue
+    alt_tissue = sutl.arr2img(((icv & ~csf_ipsi) | one_sided).astype(np.uint8), ncct)
+    sitk.WriteImage(alt_tissue, str(outputfolder / "ipsi_alt_tissue_mask.nii.gz"))
+    sitk.WriteImage(
+        sutl.arr2img(one_sided.astype(np.uint8), ncct),
+        str(outputfolder / "one_sided_csf.nii.gz"),
+    )
+    alt_smooth, _ = smooth(
+        alt_tissue,
+        ncct,
+        outputfolder,
+        valid_value_range=valid_value_range,
+        std1=std1,
+        std2=std2,
+        prefix="ipsi_alt_",
+        cachemode=cachemode,
+    )
+    mirror_smooth_here = sutl.arr2img(sitk.GetArrayFromImage(mirror_smooth), ncct)
+    alt_depression = calc_ratio(
+        alt_smooth, mirror_smooth_here, alt_tissue, outputfolder, cachemode=cachemode
+    )
+    alt_volumes, _ = get_threshold_volumes(alt_depression, thresholds)
+
+    result = {
+        "csf_probability_threshold": CSF_EXCLUSION_THRESHOLD,
+        "tolerance_mm": CSF_CHECK_TOLERANCE_MM,
+        "min_cluster_ml": CSF_CHECK_MIN_CLUSTER_ML,
+        "one_sided_csf_ml": float(one_sided.sum() * voxel_ml),
+        "one_sided_csf_mean_hu": (
+            float(one_sided_hu.mean()) if one_sided_hu.size else None
+        ),
+        "one_sided_csf_median_hu": (
+            float(np.median(one_sided_hu)) if one_sided_hu.size else None
+        ),
+        "lesion_volumes_without_one_sided_csf_exclusion": alt_volumes,
+        "lesion_volume_removed_by_csf": {
+            k: float(alt_volumes[k] - lesion_volumes[k])
+            for k in alt_volumes
+            if k in lesion_volumes
+        },
+    }
+    with open(target, "w") as f:
+        json.dump(result, f, indent=4)
 
     if debug:
-        imageutils.sitk2montage(
-            sitkimg=img,
-            opname=str(outputfolder / f"{prefix}A_csfmask.png"),
+        sitk2montage(
+            sitkimg=ncct,
+            opname=str(outputfolder / "A_one_sided_csf.png"),
             value_range=(0, 60),
-        )
-        imageutils.sitk2montage(
-            sitkimg=img,
-            opname=str(outputfolder / f"{prefix}B_csfmask.png"),
-            value_range=(0, 60),
-            maskovl=predmat_img,
+            maskovl=one_sided.astype(np.uint8),
+            mask_mix=(255, 0, 255),
         )
 
-    sitk.WriteImage(predmat_img, str(target))
-
-    return predmat_img, (datetime.datetime.now() - start_time).total_seconds()
-
-
-def level_set_brainmask(
-    inputimg: itk.Image,
-    seedmask: itk.Image,
-    outputfolder: Path,
-    sigmoid_alpha=-2,
-    sigmoid_beta=30,
-    use_gradient=False,
-    curvature_scaling=0.9,
-    propagation_scaling=0.9,
-    debug: bool = False,
-    iterations: int = 250,
-):
-    float3dtype = itk.Image[itk.F, 3]
-    uchar3dtype = itk.Image[itk.UC, 3]
-    floatwriter = itk.ImageFileWriter[float3dtype].New()
-
-    thresholdingfiltertype = itk.BinaryThresholdImageFilter[float3dtype, uchar3dtype]
-
-    def write_floatimg(img, name):
-        floatwriter.SetFileName(name)
-        floatwriter.SetInput(img)
-        floatwriter.Update()
-
-    if debug:
-
-        def my_command():
-            if levelsetfilter.GetElapsedIterations() % 25 == 0:
-                k = levelsetfilter.GetElapsedIterations()
-                thresholder = thresholdingfiltertype.New()
-                thresholder.SetLowerThreshold(-1000.0)
-                thresholder.SetUpperThreshold(0.0)
-                thresholder.SetOutsideValue(0)
-                thresholder.SetInsideValue(1)
-                thresholder.SetInput(levelsetfilter)
-                thresholder.Update()
-                print(levelsetfilter.GetMTime())
-                print(thresholder.GetMTime())
-                print("{} ----".format(k))
-
-                img = thresholder.GetOutput()
-                sutl.sitk2montage(
-                    sitkimg=sutl.itk2sitk(inputimg),
-                    opname=str(outputfolder / f"IM_{k:04d}.png"),
-                    value_range=[0, 100],
-                    maskovl=itk.GetArrayFromImage(img),
-                    mask_mix=[0, 255, 0],
-                )
-
-    sigma = 1
-
-    maximum_rmse = 0.002
-    number_of_iterations = iterations
-
-    maskwriter = itk.ImageFileWriter[uchar3dtype].New()
-
-    mask_distancemap = itk.ApproximateSignedDistanceMapImageFilter[
-        float3dtype, float3dtype
-    ].New()
-
-    mask_distancemap.SetInput(seedmask)
-
-    mask_distancemap.SetInsideValue(1.0)
-    mask_distancemap.SetOutsideValue(0)
-
-    mask_distancemap.Update()
-
-    if debug:
-        write_floatimg(
-            mask_distancemap.GetOutput(),
-            str(outputfolder / "mask_distance.mha"),
-        )
-
-    if use_gradient:
-        smoothingfiltertype = itk.CurvatureAnisotropicDiffusionImageFilter[
-            float3dtype, float3dtype
-        ]
-        smoothing = smoothingfiltertype.New()
-        smoothing.SetTimeStep(0.02)
-        smoothing.SetNumberOfIterations(10)
-        smoothing.SetConductanceParameter(100.0)
-        smoothing.SetInput(inputimg)
-        gradientfiltertype = itk.GradientMagnitudeRecursiveGaussianImageFilter[
-            float3dtype, float3dtype
-        ]
-        gradientmagnitude = gradientfiltertype.New()
-        gradientmagnitude.SetSigma(sigma)
-        gradientmagnitude.SetInput(smoothing.GetOutput())
-        #
-        if debug:
-            write_floatimg(
-                smoothing.GetOutput(),
-                str(outputfolder / "smoothed.mha"),
-            )
-            write_floatimg(
-                gradientmagnitude.GetOutput(),
-                str(outputfolder / "gradientmag.mha"),
-            )
-
-    sigmoidfiltertype = itk.SigmoidImageFilter[float3dtype, float3dtype]
-
-    # define change interval os the x axis interval that maps from 0-1. In the regular form that is about 14 1/(1+np.exp(7))=0.0009110511944006454
-    # so
-    sigmoid = sigmoidfiltertype.New()
-    sigmoid.SetOutputMinimum(0.0)
-    sigmoid.SetOutputMaximum(1.0)
-    sigmoid.SetAlpha(sigmoid_alpha)
-    sigmoid.SetBeta(sigmoid_beta)
-    # use HU to generate sigmoid 0-50  maps to 1-0
-
-    sigmoid.SetInput(inputimg)
-
-    if debug:
-        write_floatimg(sigmoid.GetOutput(), str(outputfolder / "sigmoid.mha"))
-    # preprocess NCCT
-
-    shapedetectionlevelsetimagefiltertype = itk.ShapeDetectionLevelSetImageFilter[
-        float3dtype, float3dtype, itk.F
-    ]
-    levelsetfilter = shapedetectionlevelsetimagefiltertype.New()
-    levelsetfilter.SetCoordinateTolerance(0.001)
-    levelsetfilter.SetPropagationScaling(propagation_scaling)
-    levelsetfilter.SetCurvatureScaling(curvature_scaling)
-    levelsetfilter.SetMaximumRMSError(maximum_rmse)
-    levelsetfilter.SetNumberOfIterations(number_of_iterations)
-    levelsetfilter.SetInput(mask_distancemap.GetOutput())
-    levelsetfilter.SetFeatureImage(sigmoid.GetOutput())
-
-    thresholder = thresholdingfiltertype.New()
-    thresholder.SetLowerThreshold(-1000.0)
-    thresholder.SetUpperThreshold(0.0)
-    thresholder.SetOutsideValue(0)
-    thresholder.SetInsideValue(1)
-    thresholder.SetInput(levelsetfilter.GetOutput())
-
-    if debug:
-        levelsetfilter.AddObserver(itk.ProgressEvent(), my_command)
-
-    if debug:
-        maskwriter.SetInput(thresholder.GetOutput())
-        maskwriter.SetFileName(str(outputfolder / "dbgmaskout.mha"))
-        maskwriter.Update()
-
-    thresholder.Update()
-    maskimg = thresholder.GetOutput()
-    return maskimg
+    return result, (datetime.datetime.now() - start_time).total_seconds()
 
 
 def displace_slice(

@@ -33,6 +33,14 @@ class Config:
         ),
         metavar="str",
     )
+    label: Optional[str] = datargs.arg(
+        default=None,
+        help=(
+            "Optional label prefixed to the version in the run folder name: "
+            "<label>_<version>. The comparison viewer still reads the version."
+        ),
+        metavar="str",
+    )
     case_regex: Optional[str] = datargs.arg(
         default=None,
         help="Optional regex filter for case IDs (or filenames) to run.",
@@ -54,9 +62,37 @@ def _venv_bin(venv_path: Path, name: str) -> Path:
     return venv_path / "bin" / name
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _locked_constraints(target: Path) -> Path | None:
+    """Write this checkout's uv.lock as pip constraints, so the wheel's venv gets the
+    tested dependency versions (an unpinned install can pull e.g. a torch that
+    breaks monai). None when not run from a checkout with uv.lock."""
+    if not (REPO_ROOT / "uv.lock").is_file():
+        return None
+    subprocess.run(
+        [
+            "uv",
+            "export",
+            "--quiet",
+            "--frozen",
+            "--no-hashes",
+            "--no-dev",
+            "--no-emit-project",
+            "--output-file",
+            str(target),
+        ],
+        cwd=REPO_ROOT,
+        check=True,
+    )
+    return target
+
+
 @contextmanager
 def wheel_environment(wheel_path: Path) -> Iterator[tuple[Path, str]]:
-    """Install the wheel into a temporary venv; yield (run_rncct path, version)."""
+    """Install the wheel into a temporary venv, with dependency versions from this
+    checkout's uv.lock; yield (run_rncct path, version)."""
     if not wheel_path.is_file():
         raise FileNotFoundError(f"Wheel not found: {wheel_path}")
     if shutil.which("uv") is None:
@@ -67,10 +103,14 @@ def wheel_environment(wheel_path: Path) -> Iterator[tuple[Path, str]]:
         venv_python = _venv_bin(venv_path, "python")
         print(f"Installing {wheel_path.name} into {venv_path}")
         subprocess.run(["uv", "venv", "--quiet", str(venv_path)], check=True)
-        subprocess.run(
-            ["uv", "pip", "install", "--python", str(venv_python), str(wheel_path)],
-            check=True,
-        )
+        install = ["uv", "pip", "install", "--python", str(venv_python)]
+        constraints = _locked_constraints(Path(tmp_dir) / "constraints.txt")
+        if constraints is not None:
+            print(f"Pinning dependencies to {REPO_ROOT / 'uv.lock'}")
+            install += ["--constraint", str(constraints)]
+        else:
+            print("No uv.lock found: dependencies are not pinned")
+        subprocess.run([*install, str(wheel_path)], check=True)
         version = subprocess.run(
             [
                 str(venv_python),
@@ -95,14 +135,18 @@ def current_environment_run_rncct() -> Path:
     return Path(found)
 
 
+def run_folder_name(version: str, label: str | None) -> str:
+    return f"{label}_{version}" if label else version
+
+
 def run(config: Config) -> None:
     if config.wheel:
         with wheel_environment(Path(config.wheel).resolve()) as (run_rncct, version):
-            _run_cases(config, run_rncct, config.version or version)
+            name = run_folder_name(config.version or version, config.label)
+            _run_cases(config, run_rncct, name)
     else:
-        _run_cases(
-            config, current_environment_run_rncct(), config.version or __version__
-        )
+        name = run_folder_name(config.version or __version__, config.label)
+        _run_cases(config, current_environment_run_rncct(), name)
 
 
 def _run_cases(config: Config, run_rncct: Path, version: str) -> None:
@@ -119,10 +163,15 @@ def _run_cases(config: Config, run_rncct: Path, version: str) -> None:
     print(f"Running rNCCT on {len(test_case_ids)} test cases in version {version}")
     print(f"Using {run_rncct}")
 
+    failed: list[str] = []
     for case_id in test_case_ids:
         case_path = test_case_folder / case_id
+        if not case_path.is_dir():
+            continue
         output_path = output_folder_parent / version / case_id
-        if output_path.exists():
+        # a case is done once its summary is written; failed or interrupted cases
+        # are re-run (with --caching, finished stages are reused)
+        if (output_path / "processing_summary.json").exists():
             continue
 
         output_path.mkdir(parents=True, exist_ok=True)
@@ -133,7 +182,7 @@ def _run_cases(config: Config, run_rncct: Path, version: str) -> None:
             case_path = Path(glob.glob(str(case_path / "*.nii.gz"))[0])
         # now run the rncct process
 
-        subprocess.run(
+        result = subprocess.run(
             [
                 str(run_rncct),
                 "--input",
@@ -146,7 +195,15 @@ def _run_cases(config: Config, run_rncct: Path, version: str) -> None:
             ]
         )
 
-        print(f"Completed rNCCT for case {case_id} in version {version}")
+        if result.returncode != 0:
+            failed.append(case_id)
+            print(f"FAILED rNCCT for case {case_id} (exit code {result.returncode})")
+        else:
+            print(f"Completed rNCCT for case {case_id} in version {version}")
+
+    if failed:
+        print(f"{len(failed)} case(s) failed: {', '.join(failed)}")
+        sys.exit(1)
 
 
 def main() -> None:

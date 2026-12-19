@@ -22,10 +22,10 @@ classifiers = [
 dependencies = [
     "dash>=2.18.0",
     "datargs>=1.1.0",
-    "h5py>=3.15.1",
     "imageio>=2.37.2",
     "itk-elastix>=0.24.0",
     "matplotlib>=3.10.8",
+    "monai>=1.5",
     "numpy>=2.2.6",
     "opencv-python-headless>=4.11.0.86",
     "pillow>=12.0.0",
@@ -68,11 +68,10 @@ exclude = [
 rncct_compare = ["assets/*"]
 ncct_utils = [
   "resources/scct_unsmooth_RAI_C.nii.gz",
-  "resources/erodedmask_RAI_C.nii.gz",
   "resources/template_mask_RAI_C.nii.gz",
   "resources/affine_transform_template.txt",
   "resources/affineDTI_template.txt",
-  "resources/last_weights.h5"
+  "resources/ncct_seg_finished_v6.pt"
 ]
 dicomutils = [
   "data/*txt"
