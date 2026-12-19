@@ -27,7 +27,10 @@ a run.
   Drag pans, the scroll wheel zooms at the cursor, double-click resets; hover
   shows the case and its x / y values (the axis titles name the runs). Click a point to jump to that case's
   detail view.
-- **Case detail tab**: pick a case and a view; volume views get a slice
+- **Case detail tab**: pick a case and a view from the lists on the left
+  (always open). Ctrl+click a view to star it (★, remembered by the browser);
+  Up/Down step through the views, or only the starred ones if any are starred.
+  Volume views get a slice
   slider. Run A and Run B are both loaded and stacked; switching between them
   is instant and keeps the zoom and position, so differences show up as
   flicker at the same spot. Controls:

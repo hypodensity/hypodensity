@@ -1,11 +1,19 @@
 /* Case viewer: two stacked images (run A / run B) in a zoom/pan viewport.
    Behaviour lives in viewer.js; colours and fonts come from theme.css. */
 
+/* sidebar (case + view lists) beside the viewport, filling the window below
+   header, tabs and toolbar */
+.case-body {
+  display: flex;
+  gap: 0.75rem;
+  height: calc(100vh - var(--header-h) - 150px);
+  min-height: 420px;
+}
+
 #case-viewport {
   position: relative;
-  /* fill the window below header, tabs and toolbar */
-  height: calc(100vh - var(--header-h) - 190px);
-  min-height: 420px;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   background: #000;
   border: 1px solid var(--border);

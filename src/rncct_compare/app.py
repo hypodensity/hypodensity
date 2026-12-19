@@ -51,10 +51,30 @@ def _run_picker(letter: str) -> html.Div:
                         id=f"run-{key}-dropdown",
                         placeholder=f"Select run {letter}",
                         className="run-dropdown",
+                        maxHeight=_DROPDOWN_LIST_HEIGHT,
                     ),
                 ],
             ),
             html.Div(id=f"run-{key}-info", className="run-info"),
+        ],
+    )
+
+
+# Height (px) of an open run/metric dropdown's option list (Dash default: 200).
+_DROPDOWN_LIST_HEIGHT = 640
+
+
+def _list_panel(label: str, list_id: str, class_name: str, **kwargs) -> html.Div:
+    """A titled, scrollable single-choice list (always open, unlike a dropdown)."""
+    return html.Div(
+        className=f"list-panel {class_name}",
+        children=[
+            html.Div(label, className="field-label list-panel-title"),
+            dcc.RadioItems(
+                id=list_id,
+                className="list-panel-items",
+                **kwargs,
+            ),
         ],
     )
 
@@ -68,6 +88,8 @@ def _field(label: str, control, class_name: str = "") -> html.Div:
 
 _KEY_HINTS = [
     ("Space", "switch run"),
+    ("↑ / ↓", "view (★ only if any)"),
+    ("Ctrl+click", "★ view"),
     ("scroll", "zoom"),
     ("drag", "pan"),
     ("0", "fit"),
@@ -176,6 +198,7 @@ def create_app(base_dir: str) -> Dash:
                                         dcc.Dropdown(
                                             id="metric-dropdown",
                                             value=AGGREGATE_METRICS[0].id,
+                                            maxHeight=_DROPDOWN_LIST_HEIGHT,
                                             clearable=False,
                                         ),
                                         "field-wide",
@@ -211,16 +234,6 @@ def create_app(base_dir: str) -> Dash:
                             html.Div(
                                 className="toolbar",
                                 children=[
-                                    _field("Case", dcc.Dropdown(id="case-dropdown")),
-                                    _field(
-                                        "View",
-                                        dcc.Dropdown(
-                                            id="view-dropdown",
-                                            value=CASE_VIEWS[0].id,
-                                            clearable=False,
-                                        ),
-                                        "field-wide",
-                                    ),
                                     dcc.Store(id="toggle-run-store", data="a"),
                                     html.Button(
                                         id="toggle-run-button",
@@ -257,17 +270,37 @@ def create_app(base_dir: str) -> Dash:
                                 ],
                             ),
                             html.Div(
-                                id="case-viewport",
+                                className="case-body",
                                 children=[
-                                    html.Div(
-                                        id="case-stage",
+                                    html.Aside(
+                                        className="case-sidebar",
                                         children=[
-                                            html.Img(id="case-image-a", alt=""),
-                                            html.Img(id="case-image-b", alt=""),
+                                            dcc.Store(id="case-sidebar-scroll"),
+                                            _list_panel(
+                                                "Case", "case-list", "list-panel-cases"
+                                            ),
+                                            _list_panel(
+                                                "View",
+                                                "view-list",
+                                                "list-panel-views",
+                                                value=CASE_VIEWS[0].id,
+                                            ),
                                         ],
                                     ),
-                                    html.Div(id="viewer-badge"),
-                                    html.Div(id="viewer-zoom"),
+                                    html.Div(
+                                        id="case-viewport",
+                                        children=[
+                                            html.Div(
+                                                id="case-stage",
+                                                children=[
+                                                    html.Img(id="case-image-a", alt=""),
+                                                    html.Img(id="case-image-b", alt=""),
+                                                ],
+                                            ),
+                                            html.Div(id="viewer-badge"),
+                                            html.Div(id="viewer-zoom"),
+                                        ],
+                                    ),
                                 ],
                             ),
                         ],
@@ -367,14 +400,14 @@ def create_app(base_dir: str) -> Dash:
         return "tab-case", case_id
 
     @app.callback(
-        Output("case-dropdown", "options"),
-        Output("case-dropdown", "value"),
+        Output("case-list", "options"),
+        Output("case-list", "value"),
         Input("run-a-dropdown", "value"),
         Input("run-b-dropdown", "value"),
         Input("selected-case-store", "data"),
-        State("case-dropdown", "value"),
+        State("case-list", "value"),
     )
-    def update_case_dropdown(run_a, run_b, selected_case, current_value):
+    def update_case_options(run_a, run_b, selected_case, current_value):
         a, b = get_run(run_a), get_run(run_b)
         if a is None or b is None:
             return [], None
@@ -387,11 +420,11 @@ def create_app(base_dir: str) -> Dash:
         return options, (cases[0] if cases else None)
 
     @app.callback(
-        Output("view-dropdown", "options"),
-        Output("view-dropdown", "value"),
+        Output("view-list", "options"),
+        Output("view-list", "value"),
         Input("run-a-dropdown", "value"),
         Input("run-b-dropdown", "value"),
-        State("view-dropdown", "value"),
+        State("view-list", "value"),
     )
     def update_view_options(run_a, run_b, current):
         a, b = get_run(run_a), get_run(run_b)
@@ -409,8 +442,8 @@ def create_app(base_dir: str) -> Dash:
         Output("slice-slider", "value"),
         Input("run-a-dropdown", "value"),
         Input("run-b-dropdown", "value"),
-        Input("case-dropdown", "value"),
-        Input("view-dropdown", "value"),
+        Input("case-list", "value"),
+        Input("view-list", "value"),
         State("slice-slider", "value"),
     )
     def update_slice_slider(run_a, run_b, case_id, view_id, current):
@@ -434,6 +467,24 @@ def create_app(base_dir: str) -> Dash:
             current if isinstance(current, int) and 0 <= current < count else count // 2
         )
         return {"display": "flex"}, 0, count - 1, value
+
+    # Keep the selected case/view visible in its list, e.g. after a case was
+    # picked by clicking a scatter point.
+    app.clientside_callback(
+        """
+        function(_case, _view) {
+            requestAnimationFrame(() => {
+                document
+                    .querySelectorAll('.list-panel-items .dash-options-list-option.selected')
+                    .forEach((item) => item.scrollIntoView({block: 'nearest'}));
+            });
+            return window.dash_clientside.no_update;
+        }
+        """,
+        Output("case-sidebar-scroll", "data"),
+        Input("case-list", "value"),
+        Input("view-list", "value"),
+    )
 
     # Switching runs happens in the browser: both images are already loaded,
     # so the switch is instant and keeps the zoom/pan (see assets/viewer.js).
@@ -477,8 +528,8 @@ def create_app(base_dir: str) -> Dash:
         Output("case-image-b", "src"),
         Input("run-a-dropdown", "value"),
         Input("run-b-dropdown", "value"),
-        Input("case-dropdown", "value"),
-        Input("view-dropdown", "value"),
+        Input("case-list", "value"),
+        Input("view-list", "value"),
         Input("slice-slider", "value"),
     )
     def update_case_images(run_a, run_b, case_id, view_id, slice_index):

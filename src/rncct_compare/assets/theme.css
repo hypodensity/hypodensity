@@ -384,3 +384,108 @@ kbd {
 * {
   scrollbar-color: var(--border-strong) transparent;
 }
+
+/* ---------- case / view list panels (case tab sidebar) ---------- */
+
+.case-sidebar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 300px;
+  min-height: 0;
+}
+
+.list-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.list-panel-cases {
+  flex: 1 1 0;
+}
+
+.list-panel-views {
+  flex: 2 1 0;
+}
+
+.list-panel-title {
+  flex: none;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.list-panel-items {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem;
+}
+
+/* Dash 4 RadioItems markup: label.dash-options-list-option(.selected) >
+   span.dash-options-list-option-wrapper > input, span...-text */
+.list-panel-items .dash-options-list-option {
+  display: flex;
+  align-items: center;
+  padding: 0.3rem 0.6rem;
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background 0.1s, color 0.1s;
+}
+
+.list-panel-cases .dash-options-list-option {
+  font-family: var(--font-mono);
+}
+
+.list-panel-items .dash-options-list-option:hover {
+  background: var(--Dash-Fill-Primary-Hover);
+  color: var(--text-strong);
+}
+
+.list-panel-items .dash-options-list-option.selected {
+  background: var(--Dash-Fill-Primary-Active);
+  color: var(--text-strong);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.list-panel-items .dash-options-list-option:has(input:disabled) {
+  color: var(--Dash-Text-Disabled);
+  cursor: default;
+  background: none;
+}
+
+.list-panel-items .dash-options-list-option:has(input:focus-visible) {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* starred views (Ctrl+click, see viewer.js) */
+.list-panel-items .dash-options-list-option[data-starred]::after {
+  content: "★";
+  margin-left: auto;
+  padding-left: 0.5rem;
+  color: var(--warn);
+}
+
+/* the item itself shows the selection; hide the radio circle but keep it
+   focusable (arrow keys move through the list) */
+.list-panel-items .dash-options-list-option-wrapper {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.list-panel-items .dash-options-list-option {
+  position: relative;
+}

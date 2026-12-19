@@ -10,6 +10,8 @@
  *   double-click, 0  fit to the window
  *   + / -            zoom around the centre
  *   Space            switch run (clicks #toggle-run-button)
+ *   Up / Down        previous / next view; only starred views if any are starred
+ *   Ctrl+click view  star / unstar it (kept in localStorage)
  *
  * Dash may re-create elements, so everything is looked up by id on each event
  * and all listeners sit on document/window. Keys are caught in the capture
@@ -87,6 +89,8 @@
     // an open dropdown owns the keyboard; its options live in a popover outside
     // the dropdown element, so check the page rather than the target's ancestors
     if (document.querySelector('[aria-expanded="true"]')) return true;
+    // the case/view list panels are listboxes too, but always open: not typing
+    if (target.closest(".list-panel")) return false;
     if (target.closest('[role="listbox"], [role="option"], [role="menu"]')) return true;
     if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
       return true;
@@ -158,13 +162,110 @@
     if (inViewport(e.target)) fit();
   });
 
+  // ---------- starred views ----------
+  // Stars are browser-side only: a set of view ids in localStorage, shown as a
+  // data-starred attribute on the list items (React leaves unknown attributes
+  // alone; re-created items get it again from the MutationObserver).
+
+  const STAR_KEY = "rncct_compare.starredViews";
+
+  function loadStars() {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(STAR_KEY) || "[]"));
+    } catch (_err) {
+      return new Set();
+    }
+  }
+
+  const stars = loadStars();
+
+  function saveStars() {
+    try {
+      localStorage.setItem(STAR_KEY, JSON.stringify([...stars]));
+    } catch (_err) {
+      // storage unavailable: stars last for this page only
+    }
+  }
+
+  function viewItems() {
+    const list = $("view-list");
+    if (!list) return [];
+    return [...list.querySelectorAll(".dash-options-list-option")]
+      .map((label) => ({ label, input: label.querySelector("input") }))
+      .filter((item) => item.input);
+  }
+
+  function applyStars() {
+    for (const { label, input } of viewItems()) {
+      if (stars.has(input.value)) label.setAttribute("data-starred", "");
+      else label.removeAttribute("data-starred");
+    }
+  }
+
+  let starsQueued = false;
+  new MutationObserver(() => {
+    if (starsQueued) return;
+    starsQueued = true;
+    requestAnimationFrame(() => {
+      starsQueued = false;
+      applyStars();
+    });
+  }).observe(document.body, { childList: true, subtree: true });
+
+  // Ctrl/Cmd+click toggles the star instead of selecting the view.
+  window.addEventListener(
+    "click",
+    (e) => {
+      if (!(e.ctrlKey || e.metaKey) || !(e.target instanceof Element)) return;
+      const label = e.target.closest("#view-list .dash-options-list-option");
+      const input = label && label.querySelector("input");
+      if (!input) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (stars.has(input.value)) stars.delete(input.value);
+      else stars.add(input.value);
+      saveStars();
+      applyStars();
+    },
+    true
+  );
+
+  // Select the previous/next enabled view (starred ones only, if any), wrapping.
+  function stepView(direction) {
+    const all = viewItems();
+    const current = all.findIndex(({ input }) => input.checked);
+    const enabled = all
+      .map((item, index) => ({ ...item, index }))
+      .filter(({ input }) => !input.disabled);
+    const starred = enabled.filter(({ input }) => stars.has(input.value));
+    const pool = starred.length ? starred : enabled;
+    if (!pool.length) return;
+    // first pool item after (or before) the current one in list order
+    let next;
+    if (direction > 0) {
+      next = pool.find((item) => item.index > current) || pool[0];
+    } else {
+      next = [...pool].reverse().find((item) => item.index < current) ||
+        pool[pool.length - 1];
+    }
+    if (!next.input.checked) next.input.click();
+  }
+
   window.addEventListener(
     "keydown",
     (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTyping(e.target) || !caseTabVisible()) return;
 
-      if (isSpace(e)) {
+      if (
+        (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+        // a focused case list keeps its own arrow keys
+        !(e.target instanceof Element && e.target.closest("#case-list"))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        stepView(e.key === "ArrowDown" ? 1 : -1);
+      } else if (isSpace(e)) {
         // no page scroll, no button activation, no dropdown opening
         e.preventDefault();
         e.stopPropagation();

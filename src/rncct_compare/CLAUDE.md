@@ -32,7 +32,7 @@ cases and a per-case A/B image viewer. User docs and extension recipes:
   `case.supports(key)` says whether the layout has it at all.
 - `registry.py`: `AggregateMetric(extract, available)`, `CaseView(requires, render,
   volume_path)`. `views.py` generates one view per PNG/volume artifact; `_FIRST`
-  orders the dropdown. `metrics.py` has lesion volumes + per-stage timings.
+  orders the view list. `metrics.py` has lesion volumes + per-stage timings.
 - Rule: a new comparison never edits `app.py` and never builds paths.
   Unsupported views/metrics for a run pair are greyed out automatically.
 
@@ -43,8 +43,18 @@ cases and a per-case A/B image viewer. User docs and extension recipes:
   (`style=`), because `dcc.Graph` overrides stylesheet heights. Config:
   `scrollZoom`, `dragmode="pan"`, double-click resets. Clicking a point stores
   the case and switches to the Case tab (`jump_to_case`).
-- Case panel: case/view dropdowns, A|B toggle (`#toggle-run-button` with
-  `#ab-seg-a/b`), key hints, slice slider (only for sliceable views), viewport.
+- Run/metric dropdowns set `maxHeight=_DROPDOWN_LIST_HEIGHT` (Dash default 200 px
+  is too short for the run list).
+- Case panel: toolbar (A|B toggle `#toggle-run-button` with `#ab-seg-a/b`, key
+  hints), slice slider (only for sliceable views), then `.case-body`: sidebar
+  with `#case-list` / `#view-list` (`dcc.RadioItems` in `_list_panel`, always
+  open, scrollable) beside the viewport. A clientside callback scrolls the
+  selected items into view (case picked from the scatter).
+- Dash 4 RadioItems markup: `label.dash-options-list-option(.selected)` >
+  wrapper span with the input + text span; `labelClassName` lands on the text
+  span, so style via the Dash classes. The list is `role="listbox"`, options
+  `role="option"`: in Playwright scope dropdown options to
+  `.dash-dropdown-content [role=option]`.
 - Viewer: `#case-viewport` > `#case-stage` > `#case-image-a` + `#case-image-b`.
   The server callback fills **both** srcs; the A/B switch is a **clientside**
   callback toggling `visibility` (keep it free of server round trips, as it is
@@ -62,8 +72,16 @@ cases and a per-case A/B image viewer. User docs and extension recipes:
   so a focused dropdown/button never sees Space. Space is ignored only when
   typing in a text field or while a dropdown is open (`[aria-expanded="true"]`
   anywhere: Dash 4 dropdown options live in a popover outside the dropdown, and
-  focus sits on an option checkbox). Key repeat is ignored (no flicker).
+  focus sits on an option checkbox). Inside `.list-panel` (also a listbox)
+  Space still switches runs. Key repeat is ignored (no flicker).
 - After a Dash 4 dropdown pick, focus stays on the dropdown's trigger button.
+- Starred views: Ctrl/Cmd+click on a `#view-list` item toggles a star (capture
+  click handler, so the item is not selected). Stars live only in the browser
+  (`localStorage["rncct_compare.starredViews"]`, view ids), shown as a
+  `data-starred` attribute (React leaves it alone; a MutationObserver re-applies
+  it to re-created items). Up/Down step through enabled views, wrapping, starred
+  only if any are starred; selection is made by `input.click()` so Dash sees it.
+  A focused `#case-list` keeps native arrow keys.
 
 ## Look (`assets/theme.css`, `assets/viewer.css`)
 - Dark theme; all colours are CSS variables in `:root`. Run A = blue
